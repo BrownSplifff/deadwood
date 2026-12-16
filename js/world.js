@@ -548,15 +548,29 @@ export function createWorld(scene) {
   };
 
   // ------------------------------------------------------------ shared assets
-  const groundTex = canvasTex(128, 128, (ctx, w, h) => {
+  const groundTex = canvasTex(256, 256, (ctx, w, h) => {
     const id = ctx.createImageData(w, h);
     for (let i = 0; i < w * h; i++) { const v = 170 + Math.random() * 85; id.data[i * 4] = v; id.data[i * 4 + 1] = v; id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
     ctx.putImageData(id, 0, 0);
   }, 1);
-  const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundTex });
+  const groundRelief = canvasTex(256, 256, (ctx, w, h) => {
+    const image = ctx.createImageData(w, h);
+    const random = mulberry32(8041);
+    for (let i = 0; i < image.data.length; i += 4) {
+      const grain = 100 + random() * 75;
+      image.data.set([grain, grain, grain, 255], i);
+    }
+    ctx.putImageData(image, 0, 0);
+  }, 1);
+  groundRelief.colorSpace = THREE.NoColorSpace;
+  const groundMat = new THREE.MeshPhongMaterial({
+    vertexColors: true, map: groundTex, bumpMap: groundRelief, bumpScale: 0.022,
+    specular: 0x222327, shininess: 18,
+  });
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
+    groundMat.specular.setScalar(0.018 + wet * 0.065);
     vcMat.color.setScalar(1 - wet * 0.17);
   };
   const treeGeo = (() => {
@@ -1468,6 +1482,7 @@ export function createWorld(scene) {
   };
   W.setQuality = (q, renderer, px = SPAWN.x, pz = SPAWN.z) => {
     W.treeFrac = q.treeFrac;
+    groundMat.bumpScale = q.shadows ? 0.022 : 0;
     W.viewDist = q.fog;
     W.lodNear = q.lodNear;
     W.shadows = q.shadows > 0;

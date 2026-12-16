@@ -6,7 +6,13 @@ export const PCFG = {
   gravity: 22, jump: 6.8, radius: 0.4,
   eyeStand: 1.7, eyeCrouch: 1.15, eyeSit: 0.5,
   maxStamina: 100, maxHealth: 100,
-  staminaDrain: false,   // stamina depletion switched off for now (sprint, jump, infection, holding breath) - set true to re-enable
+  jumpCost: 12,
+  breathCost: 22,
+};
+
+export const INFECTION_STAMINA = {
+  drain: [0, 3, 6, 10, 15, 22],
+  regen: [1, 0.75, 0.55, 0.4, 0.3, 0.2],
 };
 
 export class Player {
@@ -58,16 +64,18 @@ export class Player {
     this.vz = damp(this.vz, tvz, accel, dt);
 
     // stamina
+    this.holdingBreath = !!(ctx.canMove && ctx.scoped && (keys.ShiftLeft || keys.ShiftRight) && this.stamina > 1);
     if (this.sprinting) {
       this.stamina -= 20 * (ctx.drainMul ?? 1) * dt;
       if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
+    } else if (this.holdingBreath) {
+      this.stamina = Math.max(0, this.stamina - PCFG.breathCost * dt);
     } else this.stamina = Math.min(PCFG.maxStamina, this.stamina + (moving ? 12 : 22) * (ctx.regenMul ?? 1) * dt);
     // infection gnaws at stamina even when standing still
     if (ctx.passiveDrain) this.stamina = Math.max(0, this.stamina - ctx.passiveDrain * dt);
 
     // jump + gravity
-    if ((!mount || mount.jump) && keys.Space && this.onGround && !sit && ctx.canMove) { this.vy = PCFG.jump; this.onGround = false; this.audio.jump(); this.stamina = Math.max(0, this.stamina - 6); }
-    if (!PCFG.staminaDrain) { this.stamina = PCFG.maxStamina; this.exhausted = false; }
+    if (this.stamina >= PCFG.jumpCost && (!mount || mount.jump) && keys.Space && this.onGround && !sit && ctx.canMove) { this.vy = PCFG.jump; this.onGround = false; this.audio.jump(); this.stamina = Math.max(0, this.stamina - PCFG.jumpCost); }
     this.vy -= PCFG.gravity * dt;
     this.pos.x += this.vx * dt; this.pos.z += this.vz * dt; this.pos.y += this.vy * dt;
     this.world.resolve(this.pos, mount?.radius ?? PCFG.radius, this.pos.y);

@@ -71,6 +71,7 @@ export function replicas(context) {
       revive: data.revive,
     });
     player.stamina = data.stamina;
+    player.exhausted = data.exhausted;
     team = data.team;
     if (data.full) {
       const current = new Set(data.entities.map((e) => e.kind + ':' + e.id));

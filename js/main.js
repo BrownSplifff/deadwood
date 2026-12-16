@@ -3,7 +3,7 @@ import { clamp, lerp, damp, rand, pick, fmtTime } from './util.js';
 import { createWorld, CAMP, CABIN, SPAWN, VILLAGES, DESERT_PLAN, SEED, riverDist } from './world.js';
 import { GameAudio } from './audio.js';
 import { Particles } from './fx.js';
-import { Player, PCFG } from './player.js';
+import { Player, PCFG, INFECTION_STAMINA as INF } from './player.js';
 import { Weapon, GUNS } from './weapon.js';
 import { Animals, SPECIES, stats } from './animals.js';
 import { Companions } from './companions.js';
@@ -30,8 +30,8 @@ const DEBUG = params.has('debug');
 const dpr = window.devicePixelRatio || 1;
 const QUALITY = {
   low:    { pr: 0.75, shadows: 0,    treeFrac: 0.5,  lodNear: 22, grassDensity: 1, grassRadius: 22, fog: 62, maxZ: 12, ambient: 3, zShadow: false, particles: 150, mist: 8 },
-  medium: { pr: 1,    shadows: 1024, treeFrac: 0.75, lodNear: 30, grassDensity: 2, grassRadius: 30, fog: 78, maxZ: 16, ambient: 5, zShadow: false, particles: 250, mist: 16 },
-  high:   { pr: Math.min(dpr, 1.5), shadows: 2048, treeFrac: 1, lodNear: 40, grassDensity: 3, grassRadius: 38, fog: 92, maxZ: 22, ambient: 7, zShadow: true, particles: 320, mist: 26 },
+  medium: { pr: 1,    shadows: 1024, treeFrac: 0.75, lodNear: 38, grassDensity: 2, grassRadius: 34, fog: 78, maxZ: 16, ambient: 5, zShadow: false, particles: 250, mist: 16 },
+  high:   { pr: Math.min(dpr, 1.5), shadows: 2048, treeFrac: 1, lodNear: 54, grassDensity: 3, grassRadius: 46, fog: 102, maxZ: 22, ambient: 7, zShadow: true, particles: 320, mist: 26 },
 };
 const settings = { sens: 1, vol: 0.8, quality: 'medium' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('deadwood-settings') || '{}')); } catch (e) { /* ignore */ }
@@ -44,7 +44,7 @@ const CFG = { prepTime: 15, firstPrep: 10, supplyEvery: 22, maxSupplies: 14, pic
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low', powerPreference: 'high-performance' });
 renderer.autoClear = false;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.35;
 const scene = new THREE.Scene();
@@ -1017,7 +1017,6 @@ function useType(type, idx) {
   inventory.removeAt(i, 1);
 }
 // infection balancing (per stage 0..5): passive stamina drain per second and stamina regen multiplier
-const INF = { drain: [0, 3, 6, 10, 15, 22], regen: [1, 0.75, 0.55, 0.4, 0.3, 0.2] };
 const INF_MSG = ['', 'Your blood burns. You feel fast.', 'Your heart pounds in your ears.', 'The world swims at the edges.', 'You can hear them breathing… it is you.', 'CRITICAL INFECTION — one more piece will turn you', ''];
 function eatFlesh() {
   G.infection = Math.min(6, G.infection + 1);
@@ -1126,7 +1125,7 @@ function updatePlaying(dt) {
   const mount = animals.mount;
   player.update(dt, keys, {
     mount: mount ? { ...SPECIES[mount.species], bonus: stats(mount).speed } : null,
-    canMove: !G.down && !G.chat && !G.grabbed && !G.transformT, aiming, firing: G.mouseDown,
+    canMove: !G.down && !G.chat && !G.grabbed && !G.transformT, aiming, firing: G.mouseDown, scoped: weapon.scoped,
     speedMul: 1 + 0.3 * inf, weatherSpeed: weather.movement,
     onStep: (sprinting) => {
       if (!G.online && sprinting) zombies.alert(player.pos.x, player.pos.z, 8 * weather.hearing, false);
@@ -1142,8 +1141,7 @@ function updatePlaying(dt) {
   // sniper scope sway; hold Shift to steady your breath
   let swP = 0, swY = 0;
   if (weapon.scoped) {
-    const hold = (keys.ShiftLeft || keys.ShiftRight) && player.stamina > 1;
-    if (hold && PCFG.staminaDrain) player.stamina = Math.max(0, player.stamina - 22 * dt);
+    const hold = player.holdingBreath;
     const amp = hold ? 0.0005 : 0.004 * (1 + clamp(player.hspeed / 3, 0, 1));
     swP = (Math.sin(G.T * 0.9) + Math.sin(G.T * 2.3) * 0.3) * amp;
     swY = Math.cos(G.T * 0.7) * amp * 1.2;

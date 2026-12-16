@@ -2,7 +2,7 @@
 import { Encounters } from './regions.mjs';
 import * as THREE from '../lib/three.module.min.js';
 import { createWorld, CAMP, CABIN, DESERT_PLAN, VILLAGES } from '../js/world.js';
-import { Player } from '../js/player.js';
+import { Player, INFECTION_STAMINA } from '../js/player.js';
 import { Waystones, safeBeside } from '../js/waystones.js';
 import { Railway } from '../js/railway.js';
 import { DesertLife } from '../js/desert-life.js';
@@ -473,6 +473,10 @@ export class Simulation {
       mount,
       canMove: !p.grabbed,
       aiming: p.ads,
+      scoped: p.ads && !!GUNS[p.gun].scope && !p.reload,
+      drainMul: 1 + 0.35 * p.infection,
+      passiveDrain: INFECTION_STAMINA.drain[p.infection] ?? 0,
+      regenMul: INFECTION_STAMINA.regen[p.infection] ?? 1,
       firing: p.cool > this.time,
       speedMul: 1 + 0.3 * p.infection,
       weatherSpeed:
@@ -700,6 +704,7 @@ export class Simulation {
         serverTime: Date.now(),
         ...pick(p, 'infection kills down revive battery grabbed'),
         stamina: p.body.stamina,
+        exhausted: p.body.exhausted,
       },
       p.id,
     );
