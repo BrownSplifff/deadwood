@@ -26,6 +26,7 @@ type Member = {
   lastSync?: number;
   identity: string;
   name: string;
+  survivor: string;
   ready: boolean;
   online: boolean;
   slot: number;
@@ -134,9 +135,10 @@ class Expedition extends Room {
     });
   }
   roster() {
-    const players = [...this.members].map(([id, { name, ready, slot, online }]) => ({
+    const players = [...this.members].map(([id, { name, survivor, ready, slot, online }]) => ({
       id,
       name,
+      survivor,
       ready,
       slot,
       online,
@@ -160,6 +162,7 @@ class Expedition extends Room {
     const slot = [0, 1, 2, 3].find((i) => ![...this.members.values()].some((p) => p.slot === i))!;
     this.members.set(client.sessionId, {
       name,
+      survivor: ['mara', 'lena', 'eli', 'jonah'].includes(options.survivor) ? options.survivor : 'eli',
       identity,
       slot,
       online: true,

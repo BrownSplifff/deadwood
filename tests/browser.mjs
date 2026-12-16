@@ -91,6 +91,7 @@ try {
   async function connect(p, host, name, code) {
     await p.click(host ? '#btn-host' : '#btn-join');
     await p.fill('#mp-name', name);
+    await p.selectOption('#mp-survivor', host ? 'mara' : 'jonah');
     if (host && full) await p.fill('#mp-seed', '712');
     if (!host) await p.fill('#mp-key', code);
     await p.click('#mp-connect');
@@ -117,6 +118,7 @@ try {
   await Promise.all(pages.map((p) => p.click('#mp-enter')));
   console.log('Lobby OK');
   await b.waitForFunction(() => __dw.scene.getObjectByName('Teammate Ada')?.visible);
+  assert.equal(await b.evaluate(() => __dw.scene.getObjectByName('Teammate Ada').children[0].material.color.getHex()), 0x852f39);
   if (full)
     await a.evaluate(() => {
       window.omitInputs = true;

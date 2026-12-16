@@ -1,7 +1,15 @@
 import { replicas } from './replicas.js';
 import * as THREE from '../lib/three.module.min.js';
 
-function avatar(name) {
+export const SURVIVORS = {
+  mara: { label: 'Mara · Woman', coat: 0x852f39, skin: 0xa76f50, hair: 0x261e1b, style: 'braid' },
+  lena: { label: 'Lena · Woman', coat: 0x365577, skin: 0xe0b08a, hair: 0x613622, style: 'bob' },
+  eli: { label: 'Eli · Man', coat: 0x48746c, skin: 0xc48e71, hair: 0x493b38, style: 'cap' },
+  jonah: { label: 'Jonah · Man', coat: 0xa47842, skin: 0x704831, hair: 0x221b19, style: 'beard' },
+};
+
+function avatar(name, id) {
+  const survivor = SURVIVORS[id] ?? SURVIVORS.eli;
   const group = new THREE.Group();
   group.name = 'Teammate ' + name;
   function box(x, y, z, w, h, d, color) {
@@ -10,13 +18,21 @@ function avatar(name) {
     group.add(mesh);
     return mesh;
   }
-  box(0, 1.1, 0, 0.48, 0.68, 0.32, 0x48746c);
-  box(0, 1.61, 0, 0.32, 0.34, 0.32, 0xc48e71);
-  box(0, 1.78, -0.055, 0.37, 0.12, 0.46, 0x493b38);
+  box(0, 1.1, 0, 0.48, 0.68, 0.32, survivor.coat);
+  box(0, 1.61, 0, 0.32, 0.34, 0.32, survivor.skin);
+  box(0, 1.78, 0, 0.34, 0.13, 0.34, survivor.hair);
+  if (survivor.style === 'braid') box(0.09, 1.51, 0.175, 0.10, 0.44, 0.12, survivor.hair);
+  if (survivor.style === 'bob') {
+    box(0, 1.62, 0.155, 0.36, 0.36, 0.10, survivor.hair);
+    for (const side of [-1, 1]) box(side * 0.158, 1.62, 0.025, 0.07, 0.33, 0.25, survivor.hair);
+  }
+  if (survivor.style === 'cap') box(0, 1.76, -0.20, 0.34, 0.045, 0.19, survivor.hair);
+  if (survivor.style === 'beard') box(0, 1.49, -0.13, 0.29, 0.14, 0.12, survivor.hair);
+  box(0, 0.85, 0, 0.49, 0.075, 0.34, 0x292624);
   box(0, 1.15, 0.21, 0.39, 0.49, 0.19, 0x685037);
   const prop = box(0.26, 1.15, -0.36, 0.095, 0.12, 0.68, 0x20242a);
   const legs = [-1, 1].map((side) => {
-    box(0.32 * side, 1.09, 0, 0.14, 0.64, 0.2, 0x48746c);
+    box(0.32 * side, 1.09, 0, 0.14, 0.64, 0.2, survivor.coat);
     return box(0.13 * side, 0.4, 0, 0.21, 0.8, 0.23, 0x344257);
   });
   const canvas = document.createElement('canvas');
@@ -52,6 +68,23 @@ export function setupMultiplayer(context) {
     settings,
     applyQuality,
   } = context;
+  let survivor = 'eli';
+  try {
+    const saved = localStorage.getItem('deadwood-survivor');
+    if (Object.hasOwn(SURVIVORS, saved)) survivor = saved;
+  } catch {}
+  const selectors = ['survivor', 'mp-survivor'].map(id => document.getElementById(id));
+  function selectSurvivor(id) {
+    survivor = id;
+    for (const select of selectors) select.value = id;
+    weapon.setSleeveColor(SURVIVORS[id].coat);
+    try { localStorage.setItem('deadwood-survivor', id); } catch {}
+  }
+  for (const select of selectors) {
+    for (const [id, preset] of Object.entries(SURVIVORS)) select.add(new Option(preset.label, id));
+    select.addEventListener('change', () => selectSurvivor(select.value));
+  }
+  selectSurvivor(survivor);
   const state = replicas(context);
   const team = document.getElementById('team'),
     log = document.getElementById('team-log');
@@ -217,7 +250,7 @@ export function setupMultiplayer(context) {
       const member = roster?.players.find((m) => m.id === p.id);
       if (!member || p.id === room.sessionId) continue;
       if (!peers.has(p.id)) {
-        const peer = avatar(member.name);
+        const peer = avatar(member.name, member.survivor);
         peer.group.position.set(p.x, p.y, p.z);
         peer.group.rotation.y = p.yaw;
         peer.group.visible = false;
@@ -297,6 +330,7 @@ export function setupMultiplayer(context) {
     }
     const options = {
       name,
+      survivor,
       seed,
       title: el('title').value.trim(),
       capacity: +el('cap').value,
@@ -336,7 +370,7 @@ export function setupMultiplayer(context) {
       }
       const joined = hosting
         ? await client.create('expedition', options)
-        : await client.joinById(code, { name, identity: options.identity });
+        : await client.joinById(code, { name, survivor, identity: options.identity });
       if (token !== attempt) return joined.leave();
       bind(joined);
     } catch (error) {

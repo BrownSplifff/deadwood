@@ -148,6 +148,7 @@ export class Weapon {
     this.flashT = 0; this.dry = false; this.sprintB = 0; this.swayX = 0; this.swayY = 0; this.shots = 0; this.boltT = 0; this.trigger = false; this.queued = false;
     this.guns.forEach((g, i) => (g.group.visible = i === 0));
   }
+  setSleeveColor(color) { MAT.sleeve.color.setHex(color); }
   addAmmoAll() { for (const g of this.guns) g.reserve += g.def.ammoBox; }
 
   switchTo(i) {

@@ -58,6 +58,7 @@
     <p class="tag">The forest remembers. The dead do not rest.</p>
     <div class="buttons">
       <button id="btn-continue" class="big" disabled>Continue</button>
+      <label for="survivor">Survivor <select id="survivor"></select></label>
       <button id="btn-play" class="big">Single Player</button>
       <button id="btn-host">Host Multiplayer</button>
       <button id="btn-join">Join Multiplayer</button>
@@ -72,6 +73,7 @@
     <h2 id="mp-heading">Multiplayer</h2>
     <form id="mp-form" class="buttons">
       <label hidden>Co-op server <input id="mp-endpoint" type="url" placeholder="wss://your-server" maxlength="200"></label>
+      <label>Survivor <select id="mp-survivor"></select></label>
       <label>Username <input id="mp-name" maxlength="18" required pattern="[A-Za-z0-9 _\-]+"></label>
       <label>Room name <input id="mp-title" maxlength="32" value="Deadwood" required pattern="[A-Za-z0-9 _\-]+"></label>
       <label>Seed <input id="mp-seed" type="number" min="0" max="65535" value="1337" required></label>
