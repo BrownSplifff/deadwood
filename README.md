@@ -58,8 +58,10 @@ and simulation workers live on that process.
    `http://127.0.0.1:2567/health`. Restrict ingress to the proxy in production.
 3. Set `NEXT_PUBLIC_MULTIPLAYER_SERVER_URL` in Vercel to the public
    `wss://` origin and redeploy. Only the public address is included in the
-   static site. Without that variable, hosted clients can enter the same
-   trusted WSS server in Host or Join. Local clients default to loopback.
+   static site. Production Vercel builds default to `wss://deadwood-production.up.railway.app`.
+   Other hosted builds without a configured address prompt for a trusted WSS server.
+   Local clients default to loopback. The Railway service was deployed with the CLI.
+   Deploy server updates separately with `railway up --service deadwood`.
 4. For durable worlds, mount a writable volume and set `WORLD_DB` to an
    absolute SQLite filename on it. Enable **Save / resume world** when hosting.
    Reuse the same browser profile, server, title, seed, difficulty, friendly

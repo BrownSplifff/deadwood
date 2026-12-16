@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
-const endpoint = process.env.NEXT_PUBLIC_MULTIPLAYER_SERVER_URL || '';
+const endpoint = process.env.NEXT_PUBLIC_MULTIPLAYER_SERVER_URL ||
+  (process.env.VERCEL_ENV === 'production' ? 'wss://deadwood-production.up.railway.app' : '');
 if (endpoint) {
   const url = new URL(endpoint);
   if (
