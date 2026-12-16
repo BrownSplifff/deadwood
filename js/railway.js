@@ -124,7 +124,7 @@ export class Railway {
       if (bridge && i % 5 === 0) for (const side of [-1, 1]) {
         data.wood.push([x, -0.9, z + side * 0.96, 0.23, 2.2, 0.24, yaw]);
       }
-      if (bridge) this.world.addRailCollider(x, nx, Math.min(z, nz) - 1.1, Math.max(z, nz) + 1.1,
+      if (bridge) this.world.addStaticBox(x, nx, Math.min(z, nz) - 1.1, Math.max(z, nz) + 1.1,
         0.06, 0.14, 'wood', true);
       if (!bridge && i % 27 === 4) {
         data.wood.push([x, y + 0.22, z + 0.28, 0.48, 0.48, 4.8, yaw + 0.46]);
@@ -176,7 +176,7 @@ export class Railway {
   }
   colliders(c) {
     const add = (x0, x1, z0, z1, y0, y1, walkable = false) =>
-      this.world.addRailCollider(c.x + x0, c.x + x1, c.z + z0, c.z + z1, c.y + y0, c.y + y1, 'rock', walkable);
+      this.world.addStaticBox(c.x + x0, c.x + x1, c.z + z0, c.z + z1, c.y + y0, c.y + y1, 'rock', walkable);
     add(-9, 9, -chute, chute, -0.13, 0, true);
     for (const [mid, width] of this.roofPieces(c)) add(mid - width / 2, mid + width / 2, -chute, chute, 2.63, 2.8, true);
     for (const side of [-1, 1]) {
@@ -292,6 +292,7 @@ export class Railway {
   load(c) {
     const model = this.build(c), rec = { model, enemies: [], nextSound: 0, woke: false };
     this.active.set(c.id, rec);
+    if (this.replica) return;
     this.addSupply(c, c.infested ? [
       ['ammo', -7.25, 0.92, 3], ['med', -4.1, -0.86, 2], ['battery', -1.2, 0.87, 2],
       ['canned', 1.4, -0.9, 2], ['water', 4.5, 0.9, 2], ['relic', 7.4, -0.87, 1],
@@ -322,7 +323,7 @@ export class Railway {
     const rec = this.active.get(c.id);
     if (!rec) return;
     this.scene.remove(rec.model);
-    this.addSupply(c, null);
+    if(!this.replica) this.addSupply(c, null);
     rec.model.traverse((o) => {
       if (o.isInstancedMesh) o.dispose();
       if (o.userData.railOwned) o.geometry?.dispose();
@@ -333,7 +334,7 @@ export class Railway {
   reset() { for (const c of this.coaches) this.unload(c); }
   wake(c, sound = true) {
     const rec = this.active.get(c.id);
-    if (!rec || rec.woke || !rec.enemies.some((e) => !e.dead)) return;
+    if (!rec || rec.woke || !this.replica && !rec.enemies.some((e) => !e.dead)) return;
     rec.woke = true; this.taken.add('rail:woke:' + c.id);
     for (const panel of rec.model.userData.doorsToOpen) panel.position.x += 0.55;
     for (const pane of rec.model.userData.windowsToBreak) pane.visible = false;
@@ -350,7 +351,7 @@ export class Railway {
   }
   doorNear(p) {
     return this.coaches.find((c) => c.infested && !this.active.get(c.id)?.woke &&
-      this.active.get(c.id)?.enemies.some((e) => !e.dead) && Math.abs(Math.abs(p.z - c.z) - chute) < 1.55 &&
+      (this.replica || this.active.get(c.id)?.enemies.some((e) => !e.dead)) && Math.abs(Math.abs(p.z - c.z) - chute) < 1.55 &&
       doors.some((d) => Math.abs(c.x + d - p.x) < 1.35));
   }
   update(px, pz, t) {
@@ -359,7 +360,8 @@ export class Railway {
       if (d < 103 && !this.active.has(c.id)) this.load(c);
       else if (d > 145) this.unload(c);
       const rec = this.active.get(c.id);
-      if (!rec || !c.infested || rec.woke || !rec.enemies.some((e) => !e.dead)) continue;
+      if (!rec || !c.infested || rec.woke || !this.replica && !rec.enemies.some((e) => !e.dead)) continue;
+      if (this.replica) { if(this.taken.has('rail:woke:'+c.id)) this.wake(c,false); continue; }
       if (this.inside(px, pz) === c) this.wake(c);
       else if (d < 33 && t >= rec.nextSound) {
         rec.nextSound = t + 5 + Math.random() * 9;

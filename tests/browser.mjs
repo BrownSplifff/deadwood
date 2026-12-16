@@ -1,0 +1,174 @@
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import assert from 'node:assert/strict';
+
+const full = process.argv.includes('--four');
+const processes = [];
+async function run(...args) {
+  const child = spawn(process.execPath, args, {
+    env: {
+      ...process.env,
+      NO_OPEN: '1',
+      ALLOWED_ORIGINS: 'http://127.0.0.1:32568',
+      COLYSEUS_LATENCY: full ? '100' : '0',
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  processes.push(child);
+  await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(() => {
+      throw Error('Startup failed');
+    }),
+  ]);
+}
+let browser;
+try {
+  await run('serve.mjs', '32568');
+  browser = await chromium.launch({
+    channel: 'chrome',
+    args: [
+      '--enable-unsafe-swiftshader',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
+    ],
+  });
+  const errors = [];
+  async function page() {
+    const p = await browser.newPage({ viewport: { width: 880, height: 640 } });
+    p.on('pageerror', (e) => {
+      console.error(e);
+      errors.push(e);
+    });
+    p.setDefaultTimeout(60000);
+    await p.addInitScript(() => {
+      localStorage.setItem('deadwood-settings', '{"quality":"low"}');
+      window.WebSocket = class extends WebSocket {
+        send(packet) {
+          // Discard every seventh movement message. TCP itself retransmits lost packets.
+          if (
+            window.omitInputs &&
+            (ArrayBuffer.isView(packet) || packet instanceof ArrayBuffer) &&
+            new TextDecoder().decode(packet).includes('input') &&
+            ++window.inputs % 7 === 0
+          )
+            return;
+          super.send(packet);
+        }
+        constructor(...args) {
+          super(...args);
+          window.testSocket = this;
+          window.bytes = 0;
+          this.addEventListener('message', (e) => (window.bytes += e.data.byteLength || 0));
+        }
+      };
+    });
+    await p.goto('http://127.0.0.1:32568/?debug');
+    await p.waitForFunction(() => window.__dw);
+    return p;
+  }
+  const a = await page();
+  await a.click('#btn-play');
+  await a.waitForFunction(() => __dw.G.mode === 'playing');
+  await a.evaluate(async () => {
+    await __dw.campaign.save();
+    __dw.toMenu();
+  });
+  await a.click('#btn-continue');
+  await a.click('#world-panel button');
+  await a.waitForFunction(() => __dw.G.mode === 'playing');
+  await a.evaluate(() => __dw.toMenu());
+  await a.click('#btn-host');
+  await a.fill('#mp-name', 'Ada');
+  await a.click('#mp-connect');
+  await a.waitForFunction(() => document.querySelector('#mp-status').textContent.includes('unavailable'));
+  await a.click('#mp-back');
+  console.log('Offline start OK');
+  await run('dist/server.js');
+  const b = await page();
+  async function connect(p, host, name, code) {
+    await p.click(host ? '#btn-host' : '#btn-join');
+    await p.fill('#mp-name', name);
+    if (host && full) await p.fill('#mp-seed', '712');
+    if (!host) await p.fill('#mp-key', code);
+    await p.click('#mp-connect');
+    await p.waitForFunction(
+      () =>
+        !document.querySelector('#mp-lobby').hidden ||
+        document.querySelector('#mp-status').textContent.includes('unavailable'),
+    );
+    assert.match(await p.textContent('#mp-status'), /Connected/);
+    await p.click('#mp-ready');
+  }
+  await connect(a, true, 'Ada');
+  await connect(b, false, 'Bea', await a.textContent('#mp-code'));
+  const pages = [a, b];
+  if (full) {
+    const code = await a.textContent('#mp-code');
+    for (const name of ['Cal', 'Dan']) {
+      const p = await page();
+      await connect(p, false, name, code);
+      pages.push(p);
+    }
+  }
+  await a.click('#mp-start');
+  await Promise.all(pages.map((p) => p.click('#mp-enter')));
+  console.log('Lobby OK');
+  await b.waitForFunction(() => __dw.scene.getObjectByName('Teammate Ada')?.visible);
+  if (full)
+    await a.evaluate(() => {
+      window.omitInputs = true;
+      window.inputs = 0;
+    });
+  await a.keyboard.down('w');
+  await a.waitForFunction(() => __dw.player.pos.x > 10.2);
+  await a.keyboard.up('w');
+  await b.waitForFunction(() => __dw.scene.getObjectByName('Teammate Ada')?.position.x > 10);
+  await a.waitForFunction(() => __dw.scene.getObjectByName('Teammate Bea')?.visible);
+  await b.evaluate(() => {
+    __dw.player.yaw = 1.2;
+  });
+  await a.waitForFunction(() => __dw.scene.getObjectByName('Teammate Bea').rotation.y > 1);
+  if (full) {
+    await Promise.all(pages.map((p) => p.waitForFunction(() => __dw.G.sky && __dw.campaign.seed === 712)));
+    await a.keyboard.press('Enter');
+    await a.keyboard.type('meet here');
+    await a.keyboard.press('Enter');
+    await b.waitForFunction(() => document.querySelector('#team-log').textContent.includes('meet here'));
+    await a.evaluate(() => __dw.invUI.h.drop(0, true));
+    await b.waitForFunction(() =>
+      __dw.supplies.some((s) => s.type === 'battery' && Math.hypot(s.x - 10, s.z - 13) < 3),
+    );
+    await a.waitForFunction(() => __dw.inventory.count('battery') === 0);
+    await a.waitForFunction(() => window.inputs >= 7);
+    await a.evaluate(() => testSocket.close());
+    await a.waitForFunction(() => document.querySelector('#team-log').textContent.includes('Reconnected'));
+    await a.waitForFunction(() => !__dw.G.waiting && __dw.inventory.count('battery') === 0);
+    await Promise.all(pages.map((p) => p.waitForFunction(() => __dw.zombies.list.length >= 4)));
+    console.log('Custom world, chat, drop, reconnect and horde OK');
+    console.log(
+      await b.evaluate(async () => {
+        const start = performance.now(),
+          initial = bytes;
+        let frames = 0;
+        function count() {
+          frames++;
+          if (performance.now() - start < 3000) requestAnimationFrame(count);
+        }
+        requestAnimationFrame(count);
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        const seconds = (performance.now() - start) / 1000;
+        return { fps: frames / seconds, bytesPerSecond: (bytes - initial) / seconds, ping: __dw.G.ping };
+      }),
+    );
+  }
+  await a.evaluate(() => __dw.toMenu());
+  await b.waitForFunction(() => !__dw.scene.getObjectByName('Teammate Ada'));
+  assert.deepEqual(errors, []);
+  console.log('Two-way pose sync and cleanup OK');
+} finally {
+  await browser?.close();
+  for (const p of processes) p.kill();
+}

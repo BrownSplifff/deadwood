@@ -54,6 +54,7 @@ export class Inventory {
   indexOf(type) { return this.slots.findIndex((s) => s && s.type === type); }
   /** drag-and-drop: merge stacks of the same item, otherwise swap */
   move(from, to) {
+    if(this.network) return this.network('move',{index:from,to});
     if (from === to) return;
     const a = this.slots[from], b = this.slots[to];
     if (a && b && a.type === b.type) {

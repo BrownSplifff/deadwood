@@ -152,6 +152,7 @@ export class Weapon {
 
   switchTo(i) {
     if (i === this.cur || i < 0 || i >= this.guns.length || this.switchT) return;
+    this.network?.('equip',{index:i});
     this.next = i; this.switchT = 0.0001; this.reloading = false; this.boltT = 0;
     this.audio.switchGun();
   }
@@ -166,7 +167,8 @@ export class Weapon {
 
   fire() {
     const cam = this.camera, P = this.player, gun = this.gun, def = gun.def;
-    gun.mag--; this.shots++;
+    if (!this.network) gun.mag--;
+    this.shots++;
     this.cool = def.rate;
     this.kick = Math.min(1, this.kick + (def.id === 'sniper' ? 1 : 0.6));
     this.flashT = 0.05; gun.flash.visible = true;
@@ -189,6 +191,7 @@ export class Weapon {
     this.dir.addScaledVector(this.right, Math.cos(a) * r).addScaledVector(this.up, Math.sin(a) * r).normalize();
     const o = this.org.copy(cam.position), d = this.dir;
     this.muzzleLight.position.copy(o).addScaledVector(d, 0.9); this.muzzleLight.intensity = def.id === 'glock' ? 4 : 7; this.muzzleT = 0.05;
+    if(this.network) { this.network('fire'); return; }
     this.zombies.alert(o.x, o.z, def.loud * (this.hooks.hearing?.() ?? 1));
     this.hooks.onShot && this.hooks.onShot(def, o);
     const tw = this.world.rayHit(o.x, o.y, o.z, d.x, d.y, d.z, RANGE);
@@ -244,7 +247,7 @@ export class Weapon {
       if (this.reloadT >= def.reload) {
         this.reloading = false;
         const take = Math.min(def.mag - gun.mag, gun.reserve);
-        gun.mag += take; gun.reserve -= take;
+        if (!this.network) { gun.mag += take; gun.reserve -= take; }
       }
     }
     if (this.boltT) { this.boltT += dt; if (this.boltT > def.rate) this.boltT = 0; else if (this.boltT > 0.25 && !this.boltSnd) { this.boltSnd = true; this.audio.bolt(); } }

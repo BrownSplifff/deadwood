@@ -375,10 +375,12 @@ export class Zombies {
 
   // -------------------------------------------------------------- update
   update(dt, ctx, time) {
-    const player = ctx;
+    const fallback = ctx;
     const animalTarget = { ...ctx, detectMul: 1 };
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
+      const player = fallback.targetFor ? fallback.targetFor(e) : fallback;
+      if (!player) continue;
       const a = player.companion;
       const distance = Math.hypot(player.px - e.x, player.pz - e.z);
       ctx = player;
@@ -393,6 +395,7 @@ export class Zombies {
             e.companionCheck = 0.22; e.lastCompanion = a.id;
           }
           if (e.companionVisible) {
+            if (fallback.targetFor) Object.assign(animalTarget, player, {detectMul:1});
             animalTarget.px = a.x; animalTarget.pz = a.z; animalTarget.onHit = player.onAnimalHit;
             ctx = animalTarget;
           }
@@ -607,6 +610,19 @@ export class Zombies {
   }
 
   // -------------------------------------------------------------- animation
+  renderRemote(e,dt,time) {
+    e.parts.root.position.set(e.x,e.y,e.z);
+    e.parts.root.rotation.y=e.yaw;
+    if(e.state==='dormant'||e.state==='rising') {
+      poseDead(e.parts,e.state==='dormant'?1:(1-clamp(e.riseT/1.6,0,1))**2,-1,e.splay);
+      return;
+    }
+    if(e.state==='emerging') e.parts.root.position.y-=1.95*(1-clamp(e.emergeT/2.3,0,1))**1.4;
+    if(e.type==='twisted') poseTwisted(e,dt);
+    else if(e.dead) poseDead(e.parts,clamp(e.deadT/.9,0,1)**2,e.fallDir,e.splay);
+    else this.animate(e,dt,time);
+  }
+
   animate(e, dt, time) {
     const p = e.parts, ref = e.crawl ? e.cfg.crawl : e.cfg.speed * 0.9;
     const A = clamp(e.curSpeed / Math.max(0.1, ref), 0, 1.15);

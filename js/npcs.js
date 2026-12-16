@@ -307,6 +307,7 @@ export class NPCs {
     let wantHead = 0;
     if (hostile || c.watch > 0) { let a = Math.atan2(px - c.x, pz - c.z) - c.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); wantHead = clamp(a, -1.4, 1.4); }
     c.headYaw = damp(c.headYaw, wantHead, 4, dt);
+    c.animation=pose;
     this.pose(c, pose, dt, t + c.phase);
     if (pose === 'cast') {
       P.armR.localToWorld(_a.set(0, -0.65, 0));

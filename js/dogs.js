@@ -149,6 +149,11 @@ export class Dogs {
       let df = Math.atan2(Math.sin(face - d.yaw), Math.cos(face - d.yaw)); d.yaw += clamp(df, -8 * dt, 8 * dt);
       P.root.position.set(d.x, d.y, d.z); P.root.rotation.y = d.yaw;
       if (!P.root.visible || (d.dist > 50 && Math.floor(t * 30) % 2)) continue;
+      this.animate(d,dt,t);
+    }
+  }
+  animate(d,dt,t) {
+      const P=d.P;
       // ---- gallop animation
       const A = clamp(d.speed / CFG.speed, 0, 1), gal = A > 0.45;
       d.ph += dt * (2 + d.speed * 2.2);
@@ -164,6 +169,5 @@ export class Dogs {
       P.neck.rotation.x = d.lunge > 0 ? -0.5 : 0.25 + Math.sin(ph * 0.5) * 0.08;
       P.jaw.rotation.x = d.lunge > 0 || d.state === 'chase' ? 0.35 + Math.sin(t * 20) * 0.15 : 0.05;
       P.tail.rotation.set(-2.2 + Math.sin(ph) * 0.2, 0, Math.sin(t * 6 + ph) * 0.4);
-    }
   }
 }

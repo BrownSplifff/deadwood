@@ -43,11 +43,19 @@ export function planDesert(seeded, HALF) {
       zones.push({ id: 'worm' + zones.length, x, z, r: R });
     }
   }
+  for (const zone of zones) {
+    zone.r *= Math.sqrt(3);
+    zone.x = Math.min(zone.x, HALF - zone.r - 22);
+  }
+  const villageNames = ['Saltmouth', 'Last Cistern', 'Ash Wells', 'Pilgrim’s Rest', 'Red Lantern',
+    'Siltmarket', 'The Drowned Bell', 'Old Salt', 'Tallow Gate'];
+  settlements.push(...pick(villageNames.length, 96, 'village', 'dv').map((v, i) =>
+    Object.assign(v, { name: villageNames[i], inhabited: true })));
   const sites = [
     { x: great.x, z: great.z, square: true, r0: 178, r1: 245 },
     ...smalls.map((s) => ({ x: s.x, z: s.z, square: true, r0: 24, r1: 44 })),
     ...camps.map((s) => ({ x: s.x, z: s.z, r0: 16, r1: 30 })),
-    ...settlements.map((s) => ({ x: s.x, z: s.z, r0: 26, r1: 42 })),
+    ...settlements.map((s) => ({ x: s.x, z: s.z, r0: s.inhabited ? 36 : 26, r1: s.inhabited ? 48 : 42 })),
   ];
   // the Great Pyramid stands on a plinth with a flight of stairs up to the entrance (west)
   const heightMod = (x, z, h) => {
@@ -471,10 +479,11 @@ export function createDesert(ctx) {
   // ======================================================================== SETTLEMENTS (adobe houses through the world's house system)
   for (const st of plan.settlements) {
     const R = mulberry32(st.seed);
-    const n = 3 + Math.floor(R() * 3), a0 = R() * 6.28;
+    const n = (st.inhabited ? 8 : 3) + Math.floor(R() * 3), a0 = R() * 6.28;
     st.F = hgt(st.x, st.z);
     for (let i = 0; i < n; i++) {
-      const a = a0 + (i / n) * Math.PI * 2 + (R() - 0.5) * 0.3, r = 12 + R() * 4;
+      const a = a0 + (i / n) * Math.PI * 2 + (R() - 0.5) * (st.inhabited ? 0.08 : 0.3);
+      const r = (st.inhabited ? 20 : 12) + R() * 4;
       const x = st.x + Math.cos(a) * r, z = st.z + Math.sin(a) * r;
       const ry = Math.round(Math.atan2(st.x - x, st.z - z) / (Math.PI / 2)) * (Math.PI / 2);
       const h = ctx.addHouse({ x, z, ry, w: 5 + R() * 2.5, d: 4.5 + R() * 1.5, ht: 2.6 + R() * 0.4, adobe: true });
@@ -482,7 +491,11 @@ export function createDesert(ctx) {
       const pool = ['canned', 'water', 'ammo', 'coin', 'med'], t = pool[Math.floor(R() * pool.length)];
       S(chunkIdx(lx, lz)).loot.push({ x: lx, z: lz, y: h.y + 0.12, type: t, count: t === 'coin' ? 2 + Math.floor(R() * 3) : 1 });
     }
-    S(chunkIdx(st.x, st.z)).props.push({ type: 'well', x: st.x, z: st.z, y: st.F });
+    S(chunkIdx(st.x, st.z)).props.push({ type: 'well', x: st.x, z: st.z, y: st.F, dry: st.inhabited });
+    if (st.inhabited) {
+      D.mapMarks.push({ x: st.x, z: st.z, w: 4, d: 4, color: '#d3b382', label: st.name.toUpperCase(), id: st.id, dot: true });
+      continue;
+    }
     for (let k = 0; k < 5; k++) { const a = R() * 6.28, r = 3 + R() * 9, x = st.x + Math.cos(a) * r, z = st.z + Math.sin(a) * r; S(chunkIdx(x, z)).props.push({ type: 'bonepile', x, z, y: hgt(x, z), yaw: R() * 6.28 }); }
     for (let k = 0; k < 3; k++) { const a = R() * 6.28, r = 6 + R() * 10; S(chunkIdx(st.x + Math.cos(a) * r, st.z + Math.sin(a) * r)).nests.push({ x: st.x + Math.cos(a) * r, z: st.z + Math.sin(a) * r }); }
     D.mapMarks.push({ x: st.x, z: st.z, w: 4, d: 4, color: '#a08060', label: 'RUINED SETTLEMENT', id: st.id, dot: true });

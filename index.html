@@ -9,6 +9,14 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<script>
+  try {
+    const pending = JSON.parse(sessionStorage.getItem('deadwood-entry'));
+    if (pending && Number.isInteger(pending.seed) && pending.seed >= 0 && pending.seed <= 65535)
+      window.deadwoodSeed = pending.seed;
+  } catch {}
+</script>
+<div id="team" hidden><div id="team-info"></div><div id="team-log"></div><input id="team-chat" hidden maxlength="140" placeholder="Message · Enter to send"></div>
 
 <!-- ===== HUD ===== -->
 <div id="hud" class="hidden">
@@ -50,7 +58,9 @@
     <p class="tag">The forest remembers. The dead do not rest.</p>
     <div class="buttons">
       <button id="btn-continue" class="big" disabled>Continue</button>
-      <button id="btn-play" class="big">New Game</button>
+      <button id="btn-play" class="big">Single Player</button>
+      <button id="btn-host">Host Multiplayer</button>
+      <button id="btn-join">Join Multiplayer</button>
       <p id="save-status" role="status"></p>
       <button id="btn-controls">Controls</button>
       <button id="btn-settings">Settings</button>
@@ -58,6 +68,34 @@
     <p class="foot">Best on a desktop browser · headphones recommended</p>
   </section>
 
+  <section id="online" class="screen hidden">
+    <h2 id="mp-heading">Multiplayer</h2>
+    <form id="mp-form" class="buttons">
+      <label hidden>Co-op server <input id="mp-endpoint" type="url" placeholder="wss://your-server" maxlength="200"></label>
+      <label>Username <input id="mp-name" maxlength="18" required pattern="[A-Za-z0-9 _\-]+"></label>
+      <label>Room name <input id="mp-title" maxlength="32" value="Deadwood" required pattern="[A-Za-z0-9 _\-]+"></label>
+      <label>Seed <input id="mp-seed" type="number" min="0" max="65535" value="1337" required></label>
+      <label>Difficulty <select id="mp-level"><option>Standard</option><option>Hard</option><option>Easy</option></select></label>
+      <label>Friendly fire <input type="checkbox" id="mp-ff"></label>
+      <label>Allow late joins <input type="checkbox" id="mp-late" checked></label>
+      <label>Drop inventory on death <input type="checkbox" id="mp-loss"></label>
+      <label>Save / resume world <input id="mp-save" type="checkbox"></label>
+      <label>Players <select id="mp-cap"><option>4</option><option>3</option><option>2</option></select></label>
+      <label>Room code <input id="mp-key" maxlength="14" required></label>
+      <button id="mp-connect">Connect</button>
+    </form>
+    <div id="mp-lobby" class="buttons" hidden>
+      <button id="mp-copy">Copy code · <span id="mp-code"></span></button>
+      <div id="mp-list"></div>
+      <button id="mp-ready">Ready</button>
+      <button id="mp-start">Start session</button>
+      <button id="mp-enter">Enter world</button>
+    </div>
+    <p id="mp-options"></p>
+    <p>Co-op · Offline campaign saves are separate.</p>
+    <p id="mp-status" role="status"></p>
+    <button id="mp-back">Back</button>
+  </section>
   <section id="controls" class="screen hidden">
     <h2>Controls</h2>
     <table class="keys">

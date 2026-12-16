@@ -16,7 +16,8 @@ export const CH = 100, NCH = SIZE / CH;           // chunk size / chunks per sid
 const CELL = 10, CPC = CH / CELL;                 // collision cell size / cells per chunk side
 const GN = SIZE / CELL;
 const REG = 500, NR = SIZE / REG;                 // regions used for village / pond placement
-export const SEED = 1337;
+// World plans are constructed once per browser document or isolated room worker.
+export const SEED = globalThis.deadwoodSeed ?? 1337;
 const WATER_Y = 0;
 export const CABIN = { x: -38, z: -32 };
 export const CAMP = { x: 14, z: 10 };
@@ -90,6 +91,24 @@ export const VILLAGES = [];
     if (Math.abs(x) > HALF - 160 || Math.abs(z) > HALF - 160 || riverDist(x, z) < 75 || desertWeight(x, z) > 0.01 || edgeDist(x, z) < 110 || !farFrom(x, z, 170)) continue;
     if (PONDS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 60)) continue;
     addV(x, z, rng, rng() < 0.35);
+  }
+  // Append the new hamlets so saved indices for existing villages remain stable.
+  const spacing = 250, rows = Math.floor(SIZE / spacing);
+  const candidates = [];
+  for (let rz = 0; rz < rows; rz++) for (let rx = 0; rx < rows; rx++) {
+    const rng = seeded(rx, rz, 157);
+    const x = -HALF + (rx + 0.5) * spacing + (rng() - 0.5) * 155;
+    const z = -HALF + (rz + 0.5) * spacing + (rng() - 0.5) * 155;
+    if (Math.abs(x) > HALF - 160 || Math.abs(z) > HALF - 160 || edgeDist(x, z) < 130 ||
+        riverDist(x, z) < 63 || desertWeight(x, z) > 0.01 || !farFrom(x, z, 148) ||
+        PONDS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 48)) continue;
+    candidates.push({ x, z, rng, rank: rng() });
+  }
+  let added = 0;
+  for (const { x, z, rng } of candidates.sort((a, b) => a.rank - b.rank)) {
+    if (!farFrom(x, z, 148)) continue;
+    addV(x, z, rng, true);
+    if (++added === 18) break;
   }
 }
 
@@ -407,7 +426,7 @@ export function createWorld(scene) {
     return b;
   }
   W.addWaystoneCollider = (x, z, y) => addBox(x - 0.51, x + 0.51, z - 0.51, z + 0.51, y, y + 3.7, 'rock');
-  W.addRailCollider = addBox;
+  W.addStaticBox = addBox;
   const alive = (c) => c.q === undefined || c.q < W.treeFrac;
   let stampN = 0;
 
@@ -1101,7 +1120,7 @@ export function createWorld(scene) {
       { geo: new THREE.CylinderGeometry(1.15, 1.25, 0.9, 10, 1, true).translate(0, 0.45, 0), color: 0x5c5f66 },
       { geo: new THREE.CylinderGeometry(0.95, 0.95, 0.9, 10, 1, true).scale(-1, 1, 1).translate(0, 0.45, 0), color: 0x2a2c30 },
       { geo: new THREE.TorusGeometry(1.08, 0.13, 4, 10).rotateX(Math.PI / 2).translate(0, 0.9, 0), color: 0x6a6d74 },
-      { geo: new THREE.CircleGeometry(0.95, 10).rotateX(-Math.PI / 2).translate(0, 0.55, 0), color: 0x1a0505 },
+      { geo: new THREE.CircleGeometry(0.95, 10).rotateX(-Math.PI / 2).translate(0, 0.55, 0), color: p.dry ? 0x8d7454 : 0x1a0505 },
       { geo: new THREE.BoxGeometry(0.12, 2.2, 0.12).translate(-1.05, 1.1, 0), color: 0x3a2a1e },
       { geo: new THREE.BoxGeometry(0.12, 2.2, 0.12).translate(1.05, 1.1, 0), color: 0x3a2a1e },
       { geo: new THREE.ConeGeometry(1.6, 0.8, 4).rotateY(Math.PI / 4).scale(1, 1, 0.7).translate(0, 2.55, 0), color: 0x2b1d16 },
@@ -1112,6 +1131,7 @@ export function createWorld(scene) {
       { geo: new THREE.CylinderGeometry(0.13, 0.1, 0.25, 7).rotateX(1.2).translate(-0.3, 0.6, -0.2), color: 0x7a8068 },
       { geo: new THREE.BoxGeometry(0.4, 0.35, 0.02).translate(0.5, 0.55, 1.13), color: 0x6a0808 },
     ];
+    if (p.dry) for (const entry of parts.splice(-2)) entry.geo.dispose();
     const m = new THREE.Mesh(mergeGeos(parts), vcMat); m.castShadow = true; m.receiveShadow = true; m.userData.own = true;
     grp.add(m);
     return grp;

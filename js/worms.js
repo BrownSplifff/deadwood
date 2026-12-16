@@ -8,7 +8,7 @@ import { clamp, lerp, rand, raySphereT } from './util.js';
 //  vortex marks the strike point and ~1.4 s later the worm bursts out in a huge arc and
 //  dives back under. Get out of the vortex. The worm can be shot while it is above ground.
 // =====================================================================================
-export const WCFG = { segments: 34, radius: 4.6, hp: 5000, threshold: 30, devour: 95, body: 40, eruptT: 4.6, lockT: 1.4, tunnelSpeed: 12 };
+export const WCFG = { segments: 34, radius: 4.6, hp: 5000, population: 6, threshold: 30, devour: 95, body: 40, eruptT: 4.6, lockT: 1.4, tunnelSpeed: 12 };
 const UPV = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -24,7 +24,10 @@ function ringTex() {
 export class SandWorms {
   constructor(scene, world, audio, fx, zones) {
     this.scene = scene; this.world = world; this.audio = audio; this.fx = fx;
-    this.zones = zones.map((z) => ({ ...z, meter: 0, state: 'idle', cool: 0, hp: WCFG.hp, dead: false }));
+    this.zones = zones.map((z) => ({
+      ...z, meter: 0, state: 'idle', cool: 0, dead: false, cursor: 0,
+      inhabitants: Array.from({ length: WCFG.population }, (_, i) => ({ id: z.id + ':' + i, hp: WCFG.hp })),
+    }));
     this.active = null;                     // the zone whose worm is currently hunting
     this.onPlayerHit = null; this.onShake = null; this.onKill = null; this.onHunt = null;
     this.build();
@@ -70,13 +73,35 @@ export class SandWorms {
   }
 
   clear() {
-    for (const z of this.zones) { z.meter = 0; z.state = 'idle'; z.cool = 0; }
+    for (const z of this.zones) { z.meter = 0; z.state = z.dead ? 'dead' : 'idle'; z.cool = 0; z.worm = null; z.w = null; }
     this.active = null; this.group.visible = false; this.mound.visible = false; this.vortex.visible = false;
     this.audio.setRumble(null, 0);
   }
-  zoneAt(x, z) { return this.zones.find((o) => Math.hypot(o.x - x, o.z - z) < o.r); }
+  remaining(z) { return z.inhabitants.filter((worm) => worm.hp > 0).length; }
+  restorePopulation(territoryDeaths = [], injuries = {}) {
+    for (const [i, z] of this.zones.entries()) {
+      for (const worm of z.inhabitants) worm.hp = territoryDeaths.includes(i) ? 0 : injuries[worm.id] ?? WCFG.hp;
+      z.dead = this.remaining(z) === 0;
+      z.cursor = 0;
+    }
+    this.clear();
+  }
+  populationChanges() {
+    return Object.fromEntries(this.zones.flatMap((z) => z.inhabitants.filter((w) => w.hp !== WCFG.hp).map((w) => [w.id, w.hp])));
+  }
+  zoneAt(x, z, buffer = 0) {
+    let zone, closest = Infinity;
+    for (const o of this.zones) {
+      const d = Math.hypot(o.x - x, o.z - z);
+      if (d < o.r + buffer && d < closest) { zone = o; closest = d; }
+    }
+    return zone;
+  }
   /** gunshots carry through the sand */
-  noise(x, z, amount) { for (const o of this.zones) if (!o.dead && Math.hypot(o.x - x, o.z - z) < o.r + 50) o.meter += amount; }
+  noise(x, z, amount) {
+    const zone = this.zoneAt(x, z, 50);
+    if (zone && !zone.dead && zone.state === 'idle') zone.meter += amount;
+  }
 
   pathPoint(W, u, out) {
     const s = lerp(-6, 64, u), T = W.T, gy = W.gy;
@@ -99,10 +124,10 @@ export class SandWorms {
     return { t: best, zone, apply: (dmg) => this.damage(z, zone === 'head' ? dmg * 2 : dmg) };
   }
   damage(z, dmg) {
-    if (z.dead) return { killed: false };
-    z.hp -= dmg;
-    if (z.hp <= 0) {
-      z.dead = true; z.state = 'dying'; z.dieT = 0;
+    if (!z.worm || z.worm.hp <= 0) return { killed: false };
+    z.worm.hp = Math.max(0, z.worm.hp - dmg);
+    if (z.worm.hp === 0) {
+      z.dead = this.remaining(z) === 0; z.state = 'dying'; z.dieT = 0;
       this.audio.wormRoar(this.head.position, true);
       if (this.onKill) this.onKill(z, this.head.position.clone());
       return { killed: true, kind: 'worm' };
@@ -113,11 +138,11 @@ export class SandWorms {
   update(dt, t, player, alive, frozen = false) {
     const px = player.pos.x, pz = player.pos.z;
     // tremor meter of the territory the player is in
+    const current = frozen ? null : this.zoneAt(px, pz);
     for (const z of this.zones) {
       if (z.dead) continue;
-      const inside = Math.hypot(z.x - px, z.z - pz) < z.r;
       if (z.state === 'cool') { z.cool -= dt; if (z.cool <= 0) z.state = 'idle'; }
-      if (inside && alive && z.state === 'idle') {
+      if (z === current && alive && z.state === 'idle') {
         const mv = player.hspeed > 0.6 ? (player.sprinting ? 3.4 : player.hspeed / 2.4) * (player.crouching ? 0.4 : 1) : -2.5;
         z.meter = clamp(z.meter + mv * dt, 0, WCFG.threshold + 10);
         if (z.meter >= WCFG.threshold && !this.active) this.startHunt(z, player);
@@ -125,6 +150,7 @@ export class SandWorms {
     }
     const z = this.active;
     if (!z) return;
+    if (frozen && (z.state === 'hunt' || z.state === 'lock')) { this.endHunt(z, 10); return; }
     const W = z.w;
     if (z.state === 'hunt') {
       // tunnelling toward the player under the dunes
@@ -176,20 +202,26 @@ export class SandWorms {
         for (let k = 0; k < 4; k++) { _a.set(W.T.x + rand(-4, 4), W.gy + 1, W.T.z + rand(-4, 4)); this.fx.emit(_a, 40, 0xc8a878, 12, 1.4, { x: 0, y: 1.5, z: 0 }, 9); }
         this.audio.wormRoar(W.T);
         if (this.onShake) this.onShake(1.2);
-        if (alive && Math.hypot(px - W.T.x, pz - W.T.z) < 8.5 && this.onPlayerHit) this.onPlayerHit(WCFG.devour, 'worm');
+        if (alive && !frozen && Math.hypot(px - W.T.x, pz - W.T.z) < 8.5 && this.onPlayerHit) this.onPlayerHit(WCFG.devour, 'worm');
       }
       this.petals.forEach((p, k) => { p.rotation.x = -0.25 - 0.6 * Math.abs(Math.sin(t * 2 + k)) * (z.state === 'erupt' ? 1 : 0.2); });
       // getting hit by the body as it crashes back down
-      if (z.state === 'erupt' && alive && !W.hitBody && u > 0.5) {
+      if (z.state === 'erupt' && alive && !frozen && !W.hitBody && u > 0.5) {
         for (const m of this.segs) if (m.visible && m.position.distanceTo(_a.set(px, player.pos.y + 1, pz)) < m.userData.r + 1) { W.hitBody = true; if (this.onPlayerHit) this.onPlayerHit(WCFG.body, 'worm'); break; }
       }
       if (u > 0.85 && !W.diveFx) { W.diveFx = true; this.pathPoint(W, 0.91, _a); _a.y = this.world.hgt(_a.x, _a.z) + 1; this.fx.emit(_a, 40, 0xc8a878, 10, 1.2, { x: 0, y: 1.5, z: 0 }, 9); if (this.onShake) this.onShake(0.6); }
       this.audio.setRumble(this.head.position, z.state === 'erupt' ? 1 - u * 0.6 : 0.3);
-      if (W.u >= 1 || (z.state === 'dying' && z.dieT > 5)) this.endHunt(z, z.state === 'dying' ? 0 : rand(25, 40));
+      if (W.u >= 1 || (z.state === 'dying' && z.dieT > 5)) this.endHunt(z, z.state === 'dying' ? rand(8, 15) : rand(25, 40));
     }
   }
 
   startHunt(z, player) {
+    for (let i = 0; i < z.inhabitants.length; i++) {
+      const worm = z.inhabitants[z.cursor];
+      z.cursor = (z.cursor + 1) % z.inhabitants.length;
+      if (worm.hp > 0) { z.worm = worm; break; }
+    }
+    if (!z.worm) return;
     const a = Math.random() * 6.28, sx = player.pos.x + Math.cos(a) * 85, sz = player.pos.z + Math.sin(a) * 85;
     z.state = 'hunt';
     z.w = { mx: sx, mz: sz, sx, sz, spray: 0 };
@@ -197,8 +229,8 @@ export class SandWorms {
     if (this.onHunt) this.onHunt(z);
   }
   endHunt(z, cool) {
-    if (z.state !== 'dying' || z.dead) { z.state = z.dead ? 'dead' : 'cool'; }
-    if (z.dead) z.state = 'dead';
+    z.state = z.dead ? 'dead' : 'cool';
+    z.worm = null;
     z.cool = cool; z.meter = 0;
     this.active = null; this.group.visible = false; this.mound.visible = false; this.vortex.visible = false;
     this.audio.setRumble(null, 0);

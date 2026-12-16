@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!server/
+!js/
+!lib/
+lib/colyseus-client.js

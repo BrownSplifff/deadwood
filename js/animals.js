@@ -164,10 +164,15 @@ export class Animals {
     player.pos.y = this.world.hgt(player.pos.x, player.pos.z);
     player.vx = player.vy = player.vz = 0;
   }
-  update(dt, time, player, enemies) {
-    const pos = player.pos;
+  update(dt, time, player, enemies, select = null) {
+    let pos = player.pos;
     for (const home of this.homes) if (!this.records.has(home.id) && Math.hypot(pos.x - home.x, pos.z - home.z) < 100) this.spawn(home);
     for (const a of this.records.values()) {
+      if (select) {
+        player = select(a);
+        if (!player) continue;
+        pos = player.pos;
+      }
       const d = Math.hypot(pos.x - a.x, pos.z - a.z), s = SPECIES[a.species];
       if ((a !== this.companion && d > 128) || a.deadT > 14) { this.detach(a); continue; }
       if (!a.model) this.attach(a);

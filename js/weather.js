@@ -62,13 +62,17 @@ export class Weather {
   get movement() { return 1 - this.sand * 0.15; }
   update(dt, t, player, camera, indoors, metal, quality, lightOn) {
     const p = player.pos, desert = this.world.desertWeight(p.x, p.z);
-    if ((this.rainTime -= dt) <= 0) {
+    if(this.shared) {
+      this.rainState=this.shared.rainState;
+      this.sandState=this.shared.sandState;
+      this.sandTime=this.shared.sandTime;
+    } else if ((this.rainTime -= dt) <= 0) {
       if (this.rainState === 'clear') {
         const v = Math.random();
         this.force('rain', v < WEATHER.thunderChance ? 'thunderstorm' : v < 0.38 ? 'heavy' : v < 0.72 ? 'moderate' : 'light');
       } else this.force('rain', 'clear');
     }
-    if ((this.sandTime -= dt) <= 0) this.force('sand', cycle[(cycle.indexOf(this.sandState) + 1) % cycle.length]);
+    if (!this.shared && (this.sandTime -= dt) <= 0) this.force('sand', cycle[(cycle.indexOf(this.sandState) + 1) % cycle.length]);
     this.rainLevel = damp(this.rainLevel, RAIN[this.rainState], 3 / WEATHER.transition, dt);
     this.sandLevel = damp(this.sandLevel, STORM[this.sandState], 3 / WEATHER.transition, dt);
     const wet = this.rainLevel * (1 - desert), dusty = this.sandLevel * desert;

@@ -69,6 +69,7 @@ export class Campaign {
       hanging: [...this.hanging.killed], cultists: [...this.npcs.killed], hostile: [...this.npcs.hostile],
       villages: this.villages.flatMap((s, i) => s.v.bossDead ? [i] : []),
       worms: this.worms.zones.flatMap((z, i) => z.dead ? [i] : []),
+      wormPopulation: this.worms.populationChanges(),
       explored: [...this.minimap.revealed], stones: [...this.stones.active], animals: this.animals.snapshot(),
       blood: this.world.bloodStains(),
       supplies: supplies.filter((s) => !s.id).map((s) => pick(s, ['type', 'x', 'z', 'base', 'count', 'persist', 'fixed'])),
@@ -79,6 +80,7 @@ export class Campaign {
     };
   }
   async save() {
+    if (this.G.online) throw new Error('Campaign saves are disabled in multiplayer.');
     const data = this.snapshot();
     if (!this.valid(data)) throw new Error('The current state cannot be saved.');
     await writeSave(data);
@@ -97,7 +99,7 @@ export class Campaign {
     replace(this.taken, s.taken); replace(this.hanging.killed, s.hanging); replace(npcs.killed, s.cultists);
     replace(npcs.hostile, s.hostile); replace(this.clearedNests, s.nests); replace(this.stones.active, s.stones);
     this.partialLoot.clear(); s.partial.forEach(([id, n]) => this.partialLoot.set(id, n));
-    this.worms.zones.forEach((z, i) => { z.dead = s.worms.includes(i); });
+    this.worms.restorePopulation(s.worms, s.wormPopulation);
     this.villages.forEach((v, i) => { v.v.bossDead = s.villages.includes(i); });
     minimap.reset(); s.explored.forEach((ci) => minimap.reveal(ci));
     world.forEachLoaded((ci) => hanging.onChunkUnload(ci));
@@ -141,6 +143,7 @@ export class Campaign {
     finally { this.busy = false; }
   }
   async interact(origin) {
+    if (this.G.online) return this.toast('Waystone saves are disabled in multiplayer.');
     if (this.busy) return;
     const reason = this.restricted();
     if (reason) { this.toast(reason); return; }
@@ -162,6 +165,7 @@ export class Campaign {
     this.panel.replaceChildren(text); button(this.panel, 'Return', this.closeWorldPanel);
   }
   menu(origin, message = '') {
+    if (this.G.online) return this.message(message || 'Waystone activated for co-op respawns.');
     const title = document.createElement('h2'), text = document.createElement('p');
     title.textContent = origin.name; text.textContent = message || origin.biome;
     this.panel.replaceChildren(title, text);
@@ -196,6 +200,11 @@ export class Campaign {
     button(this.panel, 'Back', () => this.menu(origin));
   }
   async travel(origin, dest) {
+    if(this.G.online) {
+      this.inventory.network('travel',{id:dest.id});
+      this.closeWorldPanel();
+      return;
+    }
     if (this.busy || origin === dest || !this.stones.active.has(origin.id) || !this.stones.active.has(dest.id) ||
         this.stones.near(this.player) !== origin) return;
     const reason = this.restricted(true);

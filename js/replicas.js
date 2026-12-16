@@ -1,0 +1,219 @@
+﻿import { encounters } from './encounters.js';
+import { climate } from './regions.js';
+
+export function replicas(context) {
+  const {
+    scene,
+    G,
+    world,
+    player,
+    weapon,
+    inventory,
+    zombies,
+    animals,
+    mummy,
+    supplies,
+    addSupply,
+    weather,
+    campaign,
+    SEED,
+    railway,
+  } = context;
+  const regional = encounters(context);
+  const enemies = new Map(),
+    items = new Map();
+  let boss,
+    self,
+    team = [];
+  const known = new Set(),
+    history = new Map();
+  function predict(seq) {
+    history.set(seq, player.pos.clone());
+    if (history.size > 60) history.delete(history.keys().next().value);
+  }
+  function discard(key) {
+    const i = key.indexOf(':'),
+      kind = key.slice(0, i),
+      id = key.slice(i + 1);
+    regional.remove(kind, id);
+    if (kind === 'enemy' && enemies.has(id)) {
+      zombies.remove(enemies.get(id));
+      enemies.delete(id);
+    }
+    if (kind === 'loot' && items.has(id)) {
+      const item = items.get(id);
+      scene.remove(item.mesh);
+      const index = supplies.indexOf(item);
+      if (index >= 0) supplies.splice(index, 1);
+      items.delete(id);
+    }
+    if (kind === 'animal' && animals.records.has(id)) {
+      const a = animals.records.get(id);
+      animals.detach(a);
+      animals.records.delete(id);
+      if (animals.mount === a) animals.mount = null;
+    }
+    if (kind === 'boss') boss = null;
+  }
+  function frame(data, local, peer, remove) {
+    G.waiting = false;
+    G.sky = weather.shared = climate(data.seconds, SEED);
+    Object.assign(G, {
+      survive: data.seconds,
+      wave: data.wave || 1,
+      waveState: data.wave ? 'active' : 'prep',
+      prepT: 10 - data.seconds,
+      infection: data.infection,
+      kills: data.kills,
+      battery: data.battery,
+      grabbed: data.grabbed,
+      down: data.down,
+      revive: data.revive,
+    });
+    player.stamina = data.stamina;
+    team = data.team;
+    if (data.full) {
+      const current = new Set(data.entities.map((e) => e.kind + ':' + e.id));
+      for (const key of known) if (!current.has(key)) data.removed.push(key);
+    }
+    for (const key of data.removed) {
+      known.delete(key);
+      if (key.startsWith('player:')) remove(key.slice(7));
+      else discard(key);
+    }
+    for (const entity of data.entities) {
+      const { kind, id, ...value } = entity;
+      known.add(kind + ':' + id);
+      if (kind === 'player') {
+        if (id === local) {
+          if (!self && value.gun !== weapon.cur) {
+            weapon.cur = weapon.next = value.gun;
+            weapon.guns.forEach((g, i) => (g.group.visible = i === value.gun));
+          }
+          self = value;
+          if (value.health < player.health) {
+            G.dmgFlash = 0.65;
+            G.lastDamage = data.seconds;
+          }
+          player.health = value.health;
+        } else peer(entity);
+      } else if (kind === 'bag') {
+        inventory.slots = value.slots;
+        inventory.changed();
+        value.ammo.forEach((a, i) => Object.assign(weapon.guns[i], a));
+        campaign.stones.active = new Set(value.stones);
+        for (const key of value.rail) railway.taken.add(key);
+      } else if (kind === 'enemy') {
+        if (!enemies.has(id))
+          enemies.set(
+            id,
+            zombies.spawn(
+              value.type,
+              value.x,
+              value.z,
+              value.tag,
+              world.desertWeight(value.x, value.z) > 0.5,
+            ),
+          );
+        const e = enemies.get(id);
+        const { x, y, z, yaw, ...state } = value;
+        e.parts.root.scale.fromArray(value.scale);
+        for (const k of value.broken) {
+          const limb = e.parts[k];
+          if (limb) {
+            (limb.el ?? limb.kn).visible = false;
+            limb.stump.visible = true;
+          }
+        }
+        Object.assign(e, state, { target: { x, y, z, yaw } });
+      } else if (kind === 'loot') {
+        if (!items.has(id)) {
+          addSupply(value.type, value.x, value.z, value.y, { id, persist: true });
+          items.set(id, supplies.at(-1));
+        }
+        items.get(id).count = value.n;
+      } else if (kind === 'animal') {
+        if (!animals.records.has(id)) {
+          animals.spawn({ ...value, id });
+          animals.attach(animals.records.get(id));
+        }
+        const a = animals.records.get(id);
+        Object.assign(a, value);
+        if (a.owner === local) animals.activeId = id;
+        if (a.rider === local) animals.mount = a;
+        else if (animals.mount === a) animals.mount = null;
+      } else if (kind === 'boss') boss = value;
+      else regional.apply(entity);
+    }
+    if (self) {
+      // Keep the displacement predicted since the acknowledged input was sent.
+      const then = history.get(data.seq);
+      for (const key of history.keys()) if (key <= data.seq) history.delete(key);
+      const lag = then ? 0.05 : Math.min(0.12, (G.ping || 0) / 2000 + 0.04);
+      const dx = self.x + self.vx * lag - (then ?? player.pos).x,
+        dz = self.z + self.vz * lag - (then ?? player.pos).z;
+      const error = Math.hypot(dx, dz);
+      if (error > 2 || G.down || G.mode !== 'playing') {
+        history.clear();
+        player.pos.set(self.x, self.y, self.z);
+        player.vx = self.vx;
+        player.vy = self.vy;
+        player.vz = self.vz;
+      } else {
+        player.pos.x += dx * 0.32;
+        player.pos.z += dz * 0.32;
+        for (const predicted of history.values()) {
+          predicted.x += dx * 0.32;
+          predicted.z += dz * 0.32;
+        }
+        world.resolve(player.pos, 0.4, player.pos.y);
+        if (Math.abs(self.y - player.pos.y) > 1.5) player.pos.y = self.y;
+      }
+    }
+  }
+  function animate(dt) {
+    regional.animate(dt, G.T);
+    const k = 1 - Math.exp(-16 * dt);
+    for (const e of enemies.values()) {
+      for (const axis of ['x', 'y', 'z']) e[axis] += (e.target[axis] - e[axis]) * k;
+      const angle = e.target.yaw - e.yaw;
+      e.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * k;
+      e.dist = Math.hypot(e.x - player.pos.x, e.z - player.pos.z);
+      e.parts.root.visible = e.state !== 'buried' && e.dist < world.viewDist + 10;
+      if (e.parts.root.visible) zombies.renderRemote(e, dt, G.T);
+    }
+    for (const a of animals.records.values()) {
+      const d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
+      a.model.root.visible = d < world.viewDist + 12 && a.deadT < 14;
+      animals.pose(a, dt, G.T, player.pos, d);
+      if (a.dead) a.model.root.rotation.z = 1.45;
+    }
+    if (boss && mummy.m) {
+      Object.assign(mummy.m, boss);
+      mummy.m.root.visible = !['dead', 'gone'].includes(boss.state);
+      mummy.pose(dt, boss.state === 'dormant', G.T);
+      mummy.place();
+    }
+  }
+  function clear() {
+    regional.clear();
+    history.clear();
+    known.clear();
+    enemies.clear();
+    items.clear();
+    self = boss = null;
+    team = [];
+    weather.shared = G.sky = null;
+    G.grabbed = null;
+    G.down = G.revive = 0;
+  }
+  return {
+    clear,
+    frame,
+    animate,
+    predict,
+    get team() {
+      return team;
+    },
+  };
+}

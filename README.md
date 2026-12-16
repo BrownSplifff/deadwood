@@ -8,6 +8,80 @@ Everything — terrain, trees, buildings, characters, animals, textures and soun
 code. Built with Three.js (r160, bundled in `lib/`), plain JavaScript/HTML/CSS, no build step and
 no downloaded assets.
 
+## Co-op for 2–4 players
+
+Single Player and Continue still work with the original static launcher and no installation.
+For multiplayer, use Node 24 and run the following in the project folder.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+In a second terminal run `node serve.mjs`. Open two browser windows on the same
+computer at `http://localhost:8080`. Select Host Multiplayer in one and Join
+Multiplayer in the other. Share the code, ready up in both windows, then have
+the host start. Click Enter World in each window to grant pointer lock.
+Losing focus pauses that window. Resume to take control again.
+
+The host chooses a 0–65535 seed, difficulty, friendly fire, late joining and
+inventory loss. A custom seed reloads the page once to build the world. Both
+players need the same server address. A private room code admits anyone who
+has it, so share the code only with teammates. The room continues when the host
+leaves. Pausing your browser leaves your character exposed.
+
+- Press **Enter** for team chat. Use **Z**, **L**, **P**, **V** or **N** for enemy,
+  loot, destination, danger or help markers.
+- Hold **E** within three metres for three seconds to revive a teammate. After
+  25 seconds they respawn at their waystone or camp. Six pieces of infected
+  flesh cause irreversible transformation.
+- Use **E** to collect shared loot, feed an animal, mount or dismount. Use **J**
+  near an animal to feed it infected flesh. Drop inventory items for teammates.
+- Activate a waystone with **E**. Use it again to travel between activated stones.
+  Online progress is separate from the offline IndexedDB campaign.
+
+### Hosting
+
+The static frontend is configured for Vercel in `vercel.json`. The persistent
+Node process runs separately. Start with one backend replica. Rooms, connections
+and simulation workers live on that process.
+
+1. Build the backend with `docker build -t deadwood-server .` and run it behind
+   a TLS proxy that accepts WebSocket upgrades and forwards HTTP matchmaking.
+   Alternatively use Node 24 with `npm ci && npm run build:server`, then
+   `npm start`. The Docker image uses port 2567 and allows
+   `https://deadwood-dun.vercel.app`. For a non-Docker production process set
+   `HOST=0.0.0.0`, `NODE_ENV=production` and `ALLOWED_ORIGINS` explicitly.
+2. Point the provider health check to `/health`. Expect HTTP 200 and `ok`.
+   Use the provider's assigned `PORT` if present. Locally the default is
+   `http://127.0.0.1:2567/health`. Restrict ingress to the proxy in production.
+3. Set `NEXT_PUBLIC_MULTIPLAYER_SERVER_URL` in Vercel to the public
+   `wss://` origin and redeploy. Only the public address is included in the
+   static site. Without that variable, hosted clients can enter the same
+   trusted WSS server in Host or Join. Local clients default to loopback.
+4. For durable worlds, mount a writable volume and set `WORLD_DB` to an
+   absolute SQLite filename on it. Enable **Save / resume world** when hosting.
+   Reuse the same browser profile, server, title, seed, difficulty, friendly
+   fire and loss settings when rehosting. Each player should reuse their own
+   browser profile and name. New sessions receive new share codes. Clearing
+   browser storage loses access to saved identities. Back up the volume.
+
+Use `.env.example` as a reference. Supply values through the platform environment
+or Node's `--env-file` option. The server accepts a comma-separated list of
+exact origins. `TICK_HZ` defaults to 20, `INTEREST_RADIUS` to one 100 m chunk
+in each direction, `ENEMY_LIMIT` to 60, `MAX_ROOMS` to four and
+`RECONNECT_SECONDS` to 45. Checkpoints run every 30 seconds and on departure.
+Without a database, rooms end when the last seat and reconnection expire.
+
+### Checks
+
+Run `npm run build`, `npm run check`, `npm test`, `npm run test:browser`,
+`npm run test:four` and `npm run profile`. Browser tests require Chrome and
+start their own servers. Stop the preview backend first and leave ports 2567,
+32567 and 32568 free. Run the suites sequentially. See
+[multiplayer progress](MULTIPLAYER_PROGRESS.md) for coverage and limitations.
+
 ---
 
 ## Contents
@@ -264,7 +338,9 @@ Packs of 3–5 mangy dogs with infected sores and glowing eyes. They roam until 
 1.5 m) at 7.2 m/s. 45 health, headshots kill. Each drops one piece of infected flesh.
 
 ### Sand worms (desert "DEEP SANDS" territories only)
-Three territories of 150–190 m radius, marked in red on the map. A worm hunts by **vibration**:
+Three territories of about 260–283 m radius are marked in red on the map. Each covers three times
+its former area and holds six worms, which hunt one at a time. Kills and injuries persist in
+waystone saves. The HUD shows how many are left. Worms hunt by **vibration**:
 
 | Your action inside a territory | Tremor meter |
 |---|---|
@@ -284,8 +360,8 @@ The HUD shows `TREMOR %`. At 100% (meter 30):
    **devoured** (95 damage); being crushed by the body costs 40.
 4. It then rests for 25–40 s.
 
-While above the sand the worm can be shot (5000 health, ×2 in the maw). Killing it silences that
-territory for the session and drops 2 relics, 15 coins and 2 ammo boxes.
+While above the sand a worm can be shot (5000 health, ×2 in the maw). Each kill drops 2 relics,
+15 coins and 2 ammo boxes. A territory falls silent after all six worms are dead.
 
 ### Wildlife (ambient, harmless)
 Crows circling overhead (cawing), bats that gather around you in dark areas (up to ~16, squeaking),
@@ -428,6 +504,11 @@ trails and two roads cross the belt, so it is hard to cross but never impossible
   ancient ruins with broken walls and pillars, sand-covered roads linking every structure.
 - **Ritual camps** (8), **small pyramids** (7), **ruined settlements** (5) of flat-roofed adobe
   houses, the **Great Pyramid**, and three **DEEP SANDS** worm territories.
+- **Inhabited villages** (9) have tightly packed adobe houses and survivors gathered around dry
+  wells. Press **E** near a survivor to talk about the holy worms and sandstorms. Village elders
+  tell stories about the pyramids and mummies. Worm hunts stop at the village perimeter.
+- Five empty ships sail the dunes, and five broken hulls lie half buried. Wrecks appear on the map
+  when their area is revealed.
 - Infected dog packs, sand zombies, cultists, camels.
 - No rivers or ponds: water is masked out of the desert.
 

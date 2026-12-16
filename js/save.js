@@ -34,6 +34,8 @@ export function isValidSave(s, seed, items, species, guns) {
     s.ammo?.length === guns.length && list(s.ammo, (a) => a && num(a.mag, 0, 100) && num(a.reserve, 0, 1e12)) &&
     Number.isInteger(s.weapon) && num(s.weapon, 0, guns.length - 1) && s.progress &&
     ['taken', 'nests', 'cultists', 'hostile', 'hanging', 'villages', 'worms', 'stones', 'explored'].every((k) => ids(s[k])) &&
+    (s.wormPopulation === undefined || (s.wormPopulation && typeof s.wormPopulation === 'object' &&
+      !Array.isArray(s.wormPopulation) && Object.values(s.wormPopulation).every((hp) => num(hp, 0, 100000)))) &&
     list(s.blood, (p) => xy(p) && num(p.angle, 0, 7) && num(p.s, 0.5, 3)) &&
     list(s.supplies, (p) => xy(p) && Object.hasOwn(items, p.type) && num(p.base, -100, 300) && num(p.count, 1, 1000)) &&
     list(s.partial, (p) => Array.isArray(p) && typeof p[0] === 'string' && num(p[1], 1, 1000)) &&
