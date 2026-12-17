@@ -41,6 +41,7 @@ export function snapshot(sim) {
     defeated: sim.mummy.defeated,
     stones: [...sim.stones.active],
     regions: [...regions],
+    skyDeaths: [...sim.skyDeaths],
     visited: [...sim.visited],
     hostile: [...sim.npcs.hostile],
     animals: sim.animals
@@ -64,6 +65,7 @@ export function restore(sim, row) {
   sim.loot = new Map(row.loot);
   sim.loaded = new Set(row.loaded);
   sim.visited = new Set(row.visited);
+  sim.skyDeaths = new Map(row.skyDeaths);
   sim.stones.active = new Set(row.stones);
   sim.npcs.hostile = new Set(row.hostile);
   for (const key of row.rail) sim.rail.taken.add(key);

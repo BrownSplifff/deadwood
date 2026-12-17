@@ -91,7 +91,7 @@ try {
   async function connect(p, host, name, code) {
     await p.click(host ? '#btn-host' : '#btn-join');
     await p.fill('#mp-name', name);
-    await p.selectOption('#mp-survivor', host ? 'mara' : 'jonah');
+    await p.click(host ? '#mp-survivor [data-survivor=mara]' : '#mp-survivor [data-survivor=jonah]');
     if (host && full) await p.fill('#mp-seed', '712');
     if (!host) await p.fill('#mp-key', code);
     await p.click('#mp-connect');

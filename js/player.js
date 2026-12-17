@@ -114,7 +114,9 @@ export class Player {
       const idx = Math.floor(this.bobPhase / Math.PI);
       if (idx !== this.stepIdx) {
         this.stepIdx = idx;
-        if (this.inWater) this.audio.splash(); else this.audio.step(this.sprinting ? 1 : crouch ? 0.25 : 0.6);
+        const surface = this.world.inBuilding?.(this.pos.x,this.pos.z) ? 'wood' :
+          this.world.desertWeight?.(this.pos.x,this.pos.z) > .55 ? 'sand' : 'forest';
+        if (this.inWater) this.audio.splash(); else this.audio.step(this.sprinting ? 1 : crouch ? 0.25 : 0.6, surface);
         ctx.onStep?.(this.sprinting);
       }
     } else { this.bobY = damp(this.bobY, 0, 8, dt); this.bobX = damp(this.bobX, 0, 8, dt); }

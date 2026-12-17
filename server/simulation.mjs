@@ -3,6 +3,7 @@ import { Encounters } from './regions.mjs';
 import * as THREE from '../lib/three.module.min.js';
 import { createWorld, CAMP, CABIN, DESERT_PLAN, VILLAGES } from '../js/world.js';
 import { Player, INFECTION_STAMINA } from '../js/player.js';
+import { hitFlight } from '../js/sky-wildlife.js';
 import { Waystones, safeBeside } from '../js/waystones.js';
 import { Railway } from '../js/railway.js';
 import { DesertLife } from '../js/desert-life.js';
@@ -33,6 +34,7 @@ export class Simulation {
     this.saved = new Map();
     this.send = send;
     this.time = 0;
+    this.skyDeaths = new Map();
     this.ambientAt = 3;
     this.nextWave = 10;
     this.wave = 0;
@@ -416,6 +418,7 @@ export class Simulation {
               },
             };
         }
+    hit = hitFlight(o,d,hit?.t ?? max,this.time,this.world,this.skyDeaths) ?? hit;
     if (!hit) return;
     const damage = g.dmg * (1 + 0.3 * p.infection);
     const result = hit.z ? this.zombies.damage(hit.z, damage, hit.zone) : hit.apply(damage);
@@ -704,6 +707,7 @@ export class Simulation {
         serverTime: Date.now(),
         ...pick(p, 'infection kills down revive battery grabbed'),
         stamina: p.body.stamina,
+        skyDeaths: [...this.skyDeaths],
         exhausted: p.body.exhausted,
       },
       p.id,

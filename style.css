@@ -191,3 +191,15 @@ button.big { font-size: 19px; padding: 15px 22px; border-color: rgba(200,60,60,.
 #mp-form { margin: 0; gap: 7px; }
 #mp-form input, #mp-form select { padding: 5px; }
 #btn-restart[hidden] { display:none; }
+.survivor-picker { display:grid; grid-template-columns:repeat(4,minmax(52px,1fr)); gap:6px; width:min(100%,360px); margin-inline:auto; }
+.survivor-picker button { min-width:0; padding:3px; display:grid; gap:3px; justify-items:center; background:linear-gradient(150deg,#272b2d,#101419); border:1px solid #55564f; font-size: .76rem; }
+.survivor-portrait { position:relative; display:block; width:min(64px,100%); height:52px; overflow:hidden; background:radial-gradient(ellipse at 50% 75%,#65625a,#23262b 76%); }
+.survivor-portrait i { position:absolute; display:block; }
+.survivor-portrait .jacket { inset:57% 9% 0; background:linear-gradient(115deg,#0009,transparent 44%,#fff2),var(--coat); clip-path:polygon(0 100%,11% 33%,39% 0,62% 0,87% 33%,100% 100%); }
+.survivor-portrait .head { inset:19% 29% 39%; background:radial-gradient(circle at 32% 50%,#272023 0 6%,transparent 7%),radial-gradient(circle at 69% 50%,#272023 0 6%,transparent 7%),linear-gradient(108deg,#0008,transparent 49%,#fdd3a746),var(--skin); clip-path:polygon(4% 12%,85% 0,100% 29%,90% 73%,68% 100%,31% 100%,9% 70%); }
+.survivor-portrait .hair { inset:11% 26% 31%; background:var(--hair); clip-path:polygon(0 12%,23% 0,83% 0,100% 24%,100% 73%,83% 50%,81% 24%,51% 22%,14% 40%,8% 75%); }
+.survivor-portrait.braid .hair { inset:10% 22% 14% 26%; clip-path:polygon(0 9%,28% 0,84% 0,100% 31%,91% 55%,100% 82%,78% 100%,70% 79%,78% 53%,72% 23%,20% 18%,5% 40%); }
+.survivor-portrait.cap .hair { inset:12% 21% 68%; background:#546045; clip-path:polygon(4% 90%,18% 12%,68% 0,81% 62%,100% 83%,100% 100%,0 100%); }
+.survivor-portrait.beard .head::after { content:''; position:absolute; inset:60% 2% 0; background:var(--hair); clip-path:polygon(0 0,23% 27%,70% 27%,100% 0,84% 100%,15% 100%); }
+.survivor-picker button[aria-pressed=true] { border-color:#f1bc77; box-shadow:inset 0 0 0 1px #f1bc77; color:#ffe3aa; }
+.survivor-picker button:focus-visible { outline:2px solid #fff; outline-offset:2px; }

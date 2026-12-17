@@ -10,6 +10,7 @@ import { Companions } from './companions.js';
 import { Campaign } from './campaign.js';
 import { Zombies, ZCFG } from './zombies.js';
 import { Fauna } from './fauna.js';
+import { SkyWildlife, hitFlight } from './sky-wildlife.js';
 import { Minimap } from './minimap.js';
 import { HangingDead } from './hazards.js';
 import { NPCs } from './npcs.js';
@@ -64,6 +65,7 @@ let desertLife;
 const player = new Player(camera, world, audio);
 const zombies = new Zombies(scene, world, audio, fx);
 const fauna = new Fauna(scene, world, audio);
+const skyWildlife = new SkyWildlife(scene, world, audio);
 const minimap = new Minimap($('minimap'), world);
 const hanging = new HangingDead(scene, world, audio, fx);
 const npcs = new NPCs(scene, world, audio, fx);
@@ -258,6 +260,7 @@ addEventListener('blur', () => { if (G.mode === 'playing' && !G.noLock) pauseGam
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'playing' && !G.noLock) pauseGame(); });
 
 function resetGame() {
+  skyWildlife.reset();
   G.desertVillage = undefined;
   nearSupply = null;
   railway.reset(); railway.replica=!!G.online; weather.reset(); suspense.reset();
@@ -886,7 +889,7 @@ function dropItem(type, n, x, z, y) {
   if (pers.length > 150) { const s = pers[0]; scene.remove(s.mesh); supplies.splice(supplies.indexOf(s), 1); }
 }
 function extraRay(o, d, maxT) {
-  let best = null, src = null;
+  let best = hitFlight(o,d,maxT,G.survive,world,skyWildlife.deaths), src = null;
   for (const s of [hanging, npcs, mummy, dogs, worms, animals]) { const h = s.rayHit(o, d, best ? best.t : maxT); if (h && h.t < (best ? best.t : maxT)) { best = h; src = s; } }
   if (!best) return null;
   best.color = src === hanging || src === dogs ? 0x3a5a10 : src === mummy || src === worms ? 0xc8b890 : 0x7a0c0c;
@@ -1256,6 +1259,7 @@ function frame() {
     default: break;
   }
   if (G.online) multiplayer.update(dt);
+  skyWildlife.update(G.mode === 'menu' ? G.T : G.survive, camera.position, G.online ? G.skyDeaths : undefined);
   renderer.clear();
   renderer.render(scene, camera);
   if (G.mode !== 'menu' && weapon.group.visible) weapon.render(renderer);

@@ -76,13 +76,32 @@ export function setupMultiplayer(context) {
   const selectors = ['survivor', 'mp-survivor'].map(id => document.getElementById(id));
   function selectSurvivor(id) {
     survivor = id;
-    for (const select of selectors) select.value = id;
+    for (const select of selectors) for (const card of select.children)
+      card.setAttribute('aria-pressed', String(card.dataset.survivor === id));
     weapon.setSleeveColor(SURVIVORS[id].coat);
     try { localStorage.setItem('deadwood-survivor', id); } catch {}
   }
   for (const select of selectors) {
-    for (const [id, preset] of Object.entries(SURVIVORS)) select.add(new Option(preset.label, id));
-    select.addEventListener('change', () => selectSurvivor(select.value));
+    for (const [id, preset] of Object.entries(SURVIVORS)) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.dataset.survivor = id;
+      card.setAttribute('aria-label', preset.label);
+      const portrait = document.createElement('span');
+      portrait.className = 'survivor-portrait ' + preset.style;
+      portrait.setAttribute('aria-hidden', 'true');
+      for (const key of ['coat','skin','hair']) portrait.style.setProperty('--'+key, '#'+preset[key].toString(16).padStart(6,'0'));
+      for (const layer of ['jacket','head','hair']) {
+        const part = document.createElement('i');
+        part.className = layer;
+        portrait.append(part);
+      }
+      const name = document.createElement('span');
+      name.textContent = preset.label.split(' · ')[0];
+      card.append(portrait,name);
+      card.addEventListener('click', () => selectSurvivor(id));
+      select.append(card);
+    }
   }
   selectSurvivor(survivor);
   const state = replicas(context);

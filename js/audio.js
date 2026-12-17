@@ -249,11 +249,21 @@ export class GameAudio {
     this.noise(d, { t: 1.75, dur: 0.06, type: 'bandpass', f: 2200, q: 3, gain: 0.6 });
     this.tone(d, { t: 1.75, f: 400, f2: 200, dur: 0.07, gain: 0.25, type: 'triangle' });
   }
-  step(power = 0.7) {
+  skyCall(pos, desert) {
+    const dest = this.dest(pos);
+    for (let i = 0; i < (desert ? 3 : 2); i++) {
+      this.noise(dest, {t:i*.19,dur:.28,type:'bandpass',f:desert?680:2200,f2:desert?330:880,
+        q:4,gain:.18/(i+1),rev:.28});
+      this.tone(dest, {t:i*.19,f:desert?240:780,f2:desert?135:410,dur:.18,gain:.042});
+    }
+  }
+  step(power = 0.7, surface = 'forest') {
     if (!this.ctx) return;
     const d = this.master, v = 0.12 + power * 0.14;
     this.noise(d, { dur: 0.09, type: 'lowpass', f: 500 + Math.random() * 250, f2: 160, gain: v });
-    this.noise(d, { dur: 0.06, type: 'bandpass', f: 1800 + Math.random() * 800, q: 1.2, gain: v * 0.35 });
+    const sand = surface === 'sand', timber = surface === 'wood';
+    this.noise(d, {dur:sand?.16:.065,type:'bandpass',f:(sand?1000:timber?460:2050)+Math.random()*380,q:timber?4:1.2,gain:v*.4});
+    if (!sand && !timber) this.noise(d,{t:.024,dur:.07,type:'highpass',f:2700,gain:v*.14});
   }
   land() {
     if (!this.ctx) return;

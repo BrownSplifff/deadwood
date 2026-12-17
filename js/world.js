@@ -550,7 +550,14 @@ export function createWorld(scene) {
   // ------------------------------------------------------------ shared assets
   const groundTex = canvasTex(256, 256, (ctx, w, h) => {
     const id = ctx.createImageData(w, h);
-    for (let i = 0; i < w * h; i++) { const v = 170 + Math.random() * 85; id.data[i * 4] = v; id.data[i * 4 + 1] = v; id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+    const random = mulberry32(3917);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = x * Math.PI * 2 / w, v = y * Math.PI * 2 / h;
+      const mottling = 11*Math.sin(9*u + 4*v + Math.cos(7*v)) + 7*Math.sin(21*v - 13*u);
+      const shade = 197 + mottling + random()*34;
+      const i = (y*w+x)*4;
+      id.data[i] = shade; id.data[i+1] = shade; id.data[i+2] = shade-3; id.data[i+3] = 255;
+    }
     ctx.putImageData(id, 0, 0);
   }, 1);
   const groundRelief = canvasTex(256, 256, (ctx, w, h) => {

@@ -57,6 +57,7 @@ export function replicas(context) {
   }
   function frame(data, local, peer, remove) {
     G.waiting = false;
+    G.skyDeaths = new Map(data.skyDeaths);
     G.sky = weather.shared = climate(data.seconds, SEED);
     Object.assign(G, {
       survive: data.seconds,
