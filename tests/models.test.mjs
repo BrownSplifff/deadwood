@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from '../lib/three.module.min.js';
-import { decodeModel, detailTerrain, modelNames, models } from '../js/model-pack.js';
+import {
+  decodeModel, decodeBlockbenchModel, disposeModelAsset, detailTerrain, modelNames, models,
+} from '../js/model-pack.js';
 import { Zombies } from '../js/zombies.js';
 
 for (const name of modelNames) {
@@ -50,4 +52,133 @@ test('ground tile edges follow the original slope in each biome', () => {
         assert.ok(Math.abs(positions.getY(i) - x - z) < 1e-5);
     }
   }
+});
+
+// Minimal 1x1 transparent PNG embedded in an in-memory Blockbench-style GLB fixture.
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+
+function buildFixtureGLB() {
+  const parts = [];
+  const bufferViews = [];
+  const accessors = [];
+  let offset = 0;
+  const pushBytes = (raw, extra = {}) => {
+    const pad = (4 - (raw.byteLength % 4)) % 4;
+    const buf = pad ? Buffer.concat([raw, Buffer.alloc(pad)]) : raw;
+    const idx = bufferViews.length;
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: raw.byteLength, ...extra });
+    parts.push(buf);
+    offset += buf.byteLength;
+    return idx;
+  };
+  const pushAcc = (typed, type, componentType, count) => {
+    const raw = Buffer.from(typed.buffer, typed.byteOffset, typed.byteLength);
+    const bv = pushBytes(raw);
+    const idx = accessors.length;
+    accessors.push({ bufferView: bv, componentType, count, type });
+    return idx;
+  };
+
+  // Mesh 0: indexed quad with Uint32 (5125) indices, TEXCOORD_0, NO NORMAL
+  const p0 = pushAcc(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 'VEC3', 5126, 4);
+  const uv0 = pushAcc(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 'VEC2', 5126, 4);
+  const i0 = pushAcc(new Uint32Array([0, 1, 2, 0, 2, 3]), 'SCALAR', 5125, 6);
+
+  // Mesh 1: non-indexed triangle (indices omitted), TEXCOORD_0, NO NORMAL
+  const p1 = pushAcc(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 'VEC3', 5126, 3);
+  const uv1 = pushAcc(new Float32Array([0, 0, 1, 0, 0, 1]), 'VEC2', 5126, 3);
+
+  const imgView = pushBytes(TINY_PNG);
+  const bin = Buffer.concat(parts);
+  const rot90Y = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+  const doc = {
+    asset: { version: '2.0', generator: 'blockbench-test-fixture' },
+    scene: 0,
+    scenes: [{ name: 'fixture', nodes: [0] }],
+    nodes: [
+      { name: 'Root', children: [1, 3], translation: [0, 0, 0] },
+      { name: 'Pivot', children: [2], translation: [0, 0.5, 0], rotation: rot90Y, scale: [1, 2, 1] },
+      { name: 'ChildMesh', mesh: 0 },
+      { name: 'NonIndexed', mesh: 1, translation: [0, 0, 0.5] },
+    ],
+    meshes: [
+      { name: 'quad_u32', primitives: [{ attributes: { POSITION: p0, TEXCOORD_0: uv0 }, indices: i0, material: 0 }] },
+      { name: 'tri_raw', primitives: [{ attributes: { POSITION: p1, TEXCOORD_0: uv1 }, material: 1 }] },
+    ],
+    materials: [
+      {
+        name: 'cutout_tex',
+        doubleSided: true,
+        alphaMode: 'MASK',
+        alphaCutoff: 0.4,
+        emissiveFactor: [0.2, 0.5, 0.1],
+        pbrMetallicRoughness: { baseColorTexture: { index: 0 } },
+      },
+      { name: 'plain_mat', pbrMetallicRoughness: { baseColorFactor: [0.8, 0.2, 0.1, 1] } },
+    ],
+    textures: [{ source: 0, sampler: 0 }],
+    images: [{ name: 'atlas', bufferView: imgView, mimeType: 'image/png' }],
+    samplers: [{ wrapS: 33071, wrapT: 33071 }],
+    buffers: [{ byteLength: bin.byteLength }],
+    bufferViews,
+    accessors,
+  };
+
+  let json = Buffer.from(JSON.stringify(doc), 'utf8');
+  const jpad = (4 - (json.byteLength % 4)) % 4;
+  if (jpad) json = Buffer.concat([json, Buffer.alloc(jpad, 0x20)]);
+
+  const total = 12 + 8 + json.byteLength + 8 + bin.byteLength;
+  const out = Buffer.alloc(total);
+  out.writeUInt32LE(0x46546c67, 0);
+  out.writeUInt32LE(2, 4);
+  out.writeUInt32LE(total, 8);
+  out.writeUInt32LE(json.byteLength, 12);
+  out.writeUInt32LE(0x4e4f534a, 16);
+  json.copy(out, 20);
+  out.writeUInt32LE(bin.byteLength, 20 + json.byteLength);
+  out.writeUInt32LE(0x004e4942, 24 + json.byteLength);
+  bin.copy(out, 28 + json.byteLength);
+  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+}
+
+test('decodeBlockbenchModel handles nested TRS, uint32, non-indexed, UVs, missing normals, and textures', () => {
+  const bytes = buildFixtureGLB();
+  const merged = decodeBlockbenchModel(bytes, { name: 'fixture' });
+  assert.equal(merged.stats.triangles, 3);
+  assert.equal(merged.stats.drawCalls, 2);
+  assert.equal(merged.stats.textures, 1);
+  assert.ok(Math.abs(merged.stats.minY - 0) < 1e-5);
+  assert.ok(Math.abs(merged.stats.maxY - 2.5) < 1e-5);
+  assert.ok(Math.abs(merged.stats.size[0] - 1) < 1e-5);
+  assert.ok(Math.abs(merged.stats.size[1] - 2.5) < 1e-5);
+  assert.ok(Math.abs(merged.stats.size[2] - 1) < 1e-5);
+
+  const cutout = merged.materials.find((m) => m.name === 'cutout_tex');
+  assert.ok(cutout.isMeshLambertMaterial);
+  assert.equal(cutout.side, THREE.DoubleSide);
+  assert.equal(cutout.alphaTest, 0.4);
+  assert.ok(Math.abs(cutout.emissive.g - 0.5) < 1e-5);
+  assert.equal(cutout.map.magFilter, THREE.NearestFilter);
+  assert.equal(cutout.map.flipY, false);
+
+  merged.group.traverse((o) => {
+    if (!o.isMesh) return;
+    assert.ok(o.geometry.attributes.uv, 'missing UV');
+    const n = o.geometry.attributes.normal;
+    assert.ok(n && n.count === o.geometry.attributes.position.count);
+    for (let i = 0; i < n.array.length; i++) assert.ok(Number.isFinite(n.array[i]));
+  });
+  disposeModelAsset(merged);
+
+  const grouped = decodeBlockbenchModel(bytes, { name: 'fixture', preserveGroups: true, pixelArt: false });
+  assert.ok(grouped.parts.Root && grouped.parts.Pivot && grouped.parts.ChildMesh && grouped.parts.NonIndexed);
+  assert.ok(Math.abs(grouped.parts.Pivot.position.y - 0.5) < 1e-5);
+  assert.ok(Math.abs(grouped.parts.Pivot.scale.y - 2) < 1e-5);
+  assert.equal(grouped.materials[0].map.magFilter, THREE.LinearFilter);
+  assert.equal(grouped.stats.triangles, 3);
+  disposeModelAsset(grouped);
 });

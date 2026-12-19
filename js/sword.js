@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
+import { bbModels } from './model-pack.js';
 
 export const SWORD = {
   id: 'ember', name: 'EMBER BLADE', key: '4', melee: true, reach: 2.7,
@@ -24,9 +25,44 @@ export function swordHit(body, world, trace) {
   }
 }
 
+function addFirstPersonHand(group, grip) {
+  const add = (geometry, material, x, y, z) => {
+    const m = new THREE.Mesh(geometry, material);
+    m.position.set(x, y, z);
+    group.add(m);
+    return m;
+  };
+  const glove = new THREE.MeshLambertMaterial({ color: 0x322b2a });
+  add(new THREE.BoxGeometry(.086, .113, .076), glove, .018, -.013, -.016);
+  for (let i = 0; i < 4; i++)
+    add(new THREE.BoxGeometry(.068, .021, .038), glove, -.006, .021 - i * .024, .026);
+  add(new THREE.BoxGeometry(.036, .075, .044), grip, .036, .01, .042).rotation.z = -.5;
+  const light = new THREE.PointLight(0xff0812, .065, .55);
+  light.position.y = .245;
+  group.add(light);
+}
+
 export function buildSword(firstPerson = false) {
   const group = new THREE.Group();
   group.name = SWORD.name;
+  const asset = bbModels.ember_blade;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    group.add(model);
+    const blade = new THREE.Group();
+    blade.position.y = .14;
+    group.add(blade);
+    const bladePart = model.getObjectByName('blade') || model.getObjectByName('Blade');
+    if (firstPerson) addFirstPersonHand(group, new THREE.MeshLambertMaterial({ color: 0x161821 }));
+    return { group, blade: bladePart || blade };
+  }
   const steel = new THREE.MeshStandardMaterial({ color: 0x9da7ac, metalness: .42, roughness: .4 });
   const grip = new THREE.MeshLambertMaterial({ color: 0x161821 });
   const brass = new THREE.MeshLambertMaterial({ color: 0xc17c41 });
@@ -92,16 +128,7 @@ export function buildSword(firstPerson = false) {
       }
     `,
   }));
-  if (firstPerson) {
-    const glove = new THREE.MeshLambertMaterial({ color: 0x322b2a });
-    add(new THREE.BoxGeometry(.086,.113,.076), glove, .018,-.013,-.016);
-    for (let i = 0; i < 4; i++)
-      add(new THREE.BoxGeometry(.068,.021,.038), glove, -.006,.021-i*.024,.026);
-    add(new THREE.BoxGeometry(.036,.075,.044), grip, .036,.01,.042).rotation.z = -.5;
-    const light = new THREE.PointLight(0xff0812, .065, .55);
-    light.position.y = .245;
-    group.add(light);
-  }
+  if (firstPerson) addFirstPersonHand(group, grip);
   return { group, blade };
 }
 
