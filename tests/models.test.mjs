@@ -182,3 +182,19 @@ test('decodeBlockbenchModel handles nested TRS, uint32, non-indexed, UVs, missin
   assert.equal(grouped.stats.triangles, 3);
   disposeModelAsset(grouped);
 });
+
+test('ember_blade.glb decodes with hilt/blade pivots within low-end budget', async () => {
+  const file = await readFile(new URL('../lib/models/ember_blade.glb', import.meta.url));
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'ember_blade', preserveGroups: true, pixelArt: true });
+  assert.ok(asset.parts.hilt, 'missing hilt group');
+  assert.ok(asset.parts.blade, 'missing blade group');
+  assert.ok(asset.stats.triangles <= 350, `too many tris: ${asset.stats.triangles}`);
+  assert.ok(asset.stats.drawCalls <= 2, `too many draw calls: ${asset.stats.drawCalls}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  assert.ok(asset.parts.blade.position.y > 0.1 && asset.parts.blade.position.y < 0.25);
+  assert.ok(asset.stats.maxY > 0.8 && asset.stats.maxY < 1.0);
+  disposeModelAsset(asset);
+});

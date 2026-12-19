@@ -8,6 +8,9 @@ export const modelNames = [
   'thorn_bush', 'fern', 'fungal_cluster', 'dry_grass', 'forest_ground', 'desert_ground', 'wasteland_ground',
 ];
 export const bbModelNames = ['ember_blade'];
+export const bbModelOpts = {
+  ember_blade: { preserveGroups: true, pixelArt: true },
+};
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
 const CHUNK_JSON = 0x4e4f534a; // 'JSON'
@@ -468,7 +471,7 @@ export async function loadModels() {
   });
   const bb = typeof createImageBitmap === 'function' ? bbModelNames.map(async (name) => {
     try {
-      await loadBlockbenchModel(name);
+      bbModels[name] = await loadBlockbenchModel(name, bbModelOpts[name]);
     } catch (error) {
       console.warn('Using procedural fallback for ' + name, error);
     }

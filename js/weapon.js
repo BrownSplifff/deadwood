@@ -125,6 +125,7 @@ export class Weapon {
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.group = this.root; // visibility toggle used by main
     const builders = [buildRifle, buildGlock, buildSniper, () => buildSword(true)];
+    this.swordGlow = true;
     this.swordArm = new THREE.Mesh(C(.046, 1, 10, .068), MAT.sleeve);
     this.swordArm.visible = false;
     this.root.add(this.swordArm);
@@ -343,9 +344,10 @@ export class Weapon {
       this.swordArm.scale.y = this.wrist.distanceTo(this.elbow);
       this.swordArm.quaternion.setFromUnitVectors(this.armAxis, this.wrist.sub(this.elbow).normalize());
       gun2.blade.scale.y = Math.max(.001, 1 - swapLower);
+      if (gun2.swordLight) gun2.swordLight.intensity = this.swordGlow ? .065 * gun2.blade.scale.y : 0;
       this.muzzleLight.position.set(g.position.x, 0, -.72).applyQuaternion(this.camera.quaternion).add(this.camera.position);
       this.muzzleLight.color.setHex(0xff0614);
-      this.muzzleLight.intensity = (1.8 + 2 * Math.sin(Math.PI * this.swing)) * gun2.blade.scale.y;
+      this.muzzleLight.intensity = this.swordGlow ? (1.8 + 2 * Math.sin(Math.PI * this.swing)) * gun2.blade.scale.y : 0;
     } else {
       this.muzzleLight.color.setHex(0xffa24a);
       if (!(this.muzzleT > 0)) this.muzzleLight.intensity = 0;
