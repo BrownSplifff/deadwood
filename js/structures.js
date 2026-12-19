@@ -604,12 +604,76 @@ export function createDesert(ctx) {
     for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; parts.push({ geo: new THREE.CylinderGeometry(0.12, 0.15, 1.8, 6).rotateZ(Math.PI / 2 - 0.5).rotateY(a).translate(Math.cos(a) * 0.4, 0.45, Math.sin(a) * 0.4), color: 0x3a2618 }); }
     for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; parts.push({ geo: new THREE.DodecahedronGeometry(0.3, 0).translate(Math.cos(a) * 1.3, 0.15, Math.sin(a) * 1.3), color: 0x5c564e }); }
     for (const t of cp.tents) parts.push({ geo: new THREE.ConeGeometry(2.0, 2.4, 6).translate(0, 1.2, 0).scale(1, 1, 1.25).rotateY(t.a).translate(t.x - cp.x, 0, t.z - cp.z), color: t.col });
-    for (const s of cp.stones) parts.push({ geo: new THREE.BoxGeometry(0.9, s.h, 0.6).translate(s.x - cp.x, s.h / 2 - 0.1, s.z - cp.z), color: 0x6a6258 });
-    for (const c of cp.crates) parts.push({ geo: new THREE.BoxGeometry(0.9, 0.7, 0.7).translate(c.x - cp.x, 0.35, c.z - cp.z), color: 0x5a4428 });
-    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.5; parts.push({ geo: new THREE.BoxGeometry(1.4, 0.03, 2.2).rotateY(-a).translate(Math.cos(a) * 4.3, 0.02, Math.sin(a) * 4.3), color: [0x6a1a1a, 0x4a2a10, 0x2a2a4a][k % 3] }); }
+    // Keep all static ornament in the camp's single vertex-coloured mesh.
+    const brass = 0xd9a450, ash = 0x342933, wine = 0x841d30, ivory = 0xefe0b6;
+    const add = (geo, color) => parts.push({ geo, color });
+    const box = (w, h, d, x, y, z, color, yaw = 0) =>
+      add(new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, y, z), color);
+    const ring = (r, width, color) =>
+      add(new THREE.RingGeometry(r, r + width, 64).rotateX(-Math.PI / 2).translate(0, .035, 0), color);
+    ring(2.05, .12, ash);
+    ring(2.24, .045, brass);
+    ring(2.94, .075, brass);
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12;
+      box(i % 4 ? .06 : .22, .018, i % 4 ? .25 : .53,
+        Math.sin(a) * 2.62, .045, Math.cos(a) * 2.62, i % 4 ? ivory : wine, a);
+    }
+    // Woven runners under the six seated cultists, aligned to face the fire.
+    for (const [i, seat] of cp.seats.entries()) {
+      const x = seat.x - cp.x, z = seat.z - cp.z, a = seat.yaw;
+      box(1.5, .04, 2.28, x, .025, z, i % 2 ? wine : 0x392945, a);
+      for (const side of [-1, 1]) {
+        box(.055, .012, 2.24, x + side * .66 * Math.cos(a), .05, z - side * .66 * Math.sin(a), brass, a);
+        box(1.42, .012, .08, x + side * Math.sin(a), .05, z + side * Math.cos(a), ivory, a);
+      }
+    }
+    for (const s of cp.stones) {
+      const x = s.x - cp.x, z = s.z - cp.z, a = Math.atan2(-x, -z);
+      box(.9, s.h, .6, x, s.h / 2 - .1, z, 0x645859, a);
+      box(1.08, .32, .85, x, .16, z, ash, a);
+      for (const y of [.44, s.h - .24]) box(.96, .09, .66, x, y, z, brass, a);
+      add(new THREE.ConeGeometry(.68, .59, 4).rotateY(a + Math.PI / 4).translate(x, s.h + .17, z), ash);
+      // Inset red panels with a golden eye and vertical stem.
+      const panel = (geo, color) => add(geo.rotateY(a).translate(x, s.h * .53, z), color);
+      panel(new THREE.BoxGeometry(.63, 1.25, .04).translate(0, 0, .306), wine);
+      panel(new THREE.TorusGeometry(.2, .032, 4, 12).scale(1, .75, 1).translate(0, .21, .35), brass);
+      panel(new THREE.OctahedronGeometry(.104).scale(.68, 1, .65).translate(0, .21, .36), ivory);
+      panel(new THREE.BoxGeometry(.048, .49, .04).translate(0, -.19, .35), brass);
+      panel(new THREE.BoxGeometry(.27, .04, .04).translate(0, -.14, .35), brass);
+    }
+    for (const t of cp.tents) {
+      const x = t.x - cp.x, z = t.z - cp.z;
+      box(.085, 1.55, .085, x, 2.94, z, 0x523322);
+      box(.86, .065, .065, x, 3.56, z, brass, -t.a);
+      add(new THREE.OctahedronGeometry(.13).scale(.7, 1.9, .7).translate(x, 3.82, z), brass);
+      for (let i = -2; i <= 2; i++) {
+        const h = .99 - Math.abs(i) * .12;
+        box(.148, h, .04, x + i * .15 * Math.cos(t.a), 3.52 - h / 2, z + i * .15 * Math.sin(t.a), i ? wine : brass, -t.a);
+      }
+    }
+    for (const c of cp.crates) {
+      const x = c.x - cp.x, z = c.z - cp.z;
+      box(.9, .7, .7, x, .35, z, 0x765033);
+      for (const side of [-1, 1]) box(.075, .73, .73, x + side * .32, .36, z, ash);
+      box(.93, .04, .73, x, .59, z, 0x37281e);
+    }
     for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2 + 0.9, r = 13.5 + (k % 2); parts.push({ geo: potGeo.clone().scale(1 + (k % 3) * 0.4, 1 + (k % 3) * 0.4, 1 + (k % 3) * 0.4).translate(Math.cos(a) * r, 0, Math.sin(a) * r), color: 0x8a4a2a }); }
     // ritual stone slab with a skull
     parts.push({ geo: new THREE.BoxGeometry(2.2, 0.7, 1.1).translate(0, 0.35, -6.4), color: 0x5a5248 }, { geo: new THREE.SphereGeometry(0.2, 7, 5).translate(0, 0.85, -6.4), color: 0xd8d0b8 });
+    box(2.38, .11, 1.22, 0, .69, -6.4, ash);
+    box(.82, .025, 1.24, 0, .758, -6.4, wine);
+    box(.82, .59, .04, 0, .47, -5.77, wine);
+    box(.84, .045, .05, 0, .19, -5.77, brass);
+    box(.23, .09, .16, 0, .805, -6.25, ivory);
+    for (const side of [-1, 1]) {
+      add(new THREE.SphereGeometry(.058, 6, 4).translate(.081 * side, .90, -6.24), 0x190f13);
+      for (let i = 0; i < 3; i++) {
+        const x = side * (.59 + .19 * i), z = -6.5 + (i % 2) * .26, h = [.32, .19, .42][i];
+        add(new THREE.CylinderGeometry(.066, .08, h, 7).translate(x, .75 + h / 2, z), ivory);
+        add(new THREE.OctahedronGeometry(.049).scale(1, 2, 1).translate(x, .8 + h, z), 0xffaf36);
+      }
+    }
     const m = new THREE.Mesh(mergeGeos(parts), M.vc); m.userData.own = true; m.castShadow = true; m.receiveShadow = true; g.add(m);
     const flames = [];
     for (let k = 0; k < 5; k++) { const f = new THREE.Sprite(flameMat); f.position.set((Math.random() - 0.5) * 0.5, 1.0 + k * 0.25, (Math.random() - 0.5) * 0.5); f.userData = { ph: Math.random() * 6, base: 2.4 - k * 0.3, bonfire: true }; g.add(f); flames.push(f); }

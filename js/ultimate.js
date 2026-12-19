@@ -94,11 +94,40 @@ export function moveForce(world, e, dt, radius) {
 
 export function ultimateEffects(scene, audio) {
   const active = new Set();
-  const renderLens = gravityLens();
+  const lens = gravityLens();
   const ring = new THREE.TorusGeometry(1, 0.009, 6, 96);
   const particles = new THREE.BufferGeometry();
   const seeds = Float32Array.from({ length: 900 * 3 }, () => Math.random());
   particles.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+  const dustMaterial = new THREE.ShaderMaterial({
+    uniforms: { phase: { value: 0 } },
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    vertexShader: `
+      uniform float phase;
+      varying float alpha;
+      void main() {
+        float u = fract(position.x - phase * (1.1 + position.y));
+        float a = position.z * 6.283 + phase*4. - u*5.;
+        float r = .7 + 19.*u*u;
+        vec3 p = vec3(cos(a)*r, (position.y-.5)*(1.+r*.47) - .1*r, sin(a)*r);
+        vec4 v = modelViewMatrix * vec4(p,1.);
+        alpha = (1.-u)*smoothstep(0.,.08,phase)*(1.-smoothstep(.86,1.,phase));
+        gl_Position = projectionMatrix * v;
+        gl_PointSize = clamp(23./max(1., -v.z), 1., 5.);
+      }
+    `,
+    fragmentShader: `
+      varying float alpha;
+      void main() {
+        gl_FragColor = vec4(.5,.7,1.,alpha*(1.-smoothstep(.08,.5,length(gl_PointCoord-.5))));
+      }
+    `,
+  });
+  function warmup(renderer, camera) {
+    const group = new THREE.Group();
+    group.add(new THREE.Points(particles, dustMaterial), lens.plane);
+    return renderer.compileAsync(group, camera);
+  }
   function play({ x, y, z, pull, radius, duration }, age = 0) {
     if (age >= duration) return;
     audio?.ultimate(pull, duration - age);
@@ -106,35 +135,13 @@ export function ultimateEffects(scene, audio) {
     group.position.set(x, y + (pull ? 2.2 : 0.45), z);
     scene.add(group);
     if (pull) {
-      const glow = new THREE.ShaderMaterial({
-        uniforms: { phase: { value: 0 } },
-        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-        vertexShader: `
-          uniform float phase;
-          varying float alpha;
-          void main() {
-            float u = fract(position.x - phase * (1.1 + position.y));
-            float a = position.z * 6.283 + phase*4. - u*5.;
-            float r = .7 + 19.*u*u;
-            vec3 p = vec3(cos(a)*r, (position.y-.5)*(1.+r*.47) - .1*r, sin(a)*r);
-            vec4 v = modelViewMatrix * vec4(p,1.);
-            alpha = (1.-u)*smoothstep(0.,.08,phase)*(1.-smoothstep(.86,1.,phase));
-            gl_Position = projectionMatrix * v;
-            gl_PointSize = clamp(23./max(1., -v.z), 1., 5.);
-          }
-        `,
-        fragmentShader: `
-          varying float alpha;
-          void main() {
-            gl_FragColor = vec4(.5,.7,1.,alpha*(1.-smoothstep(.08,.5,length(gl_PointCoord-.5))));
-          }
-        `,
-      });
+      const glow = dustMaterial.clone();
       const dust = new THREE.Points(particles, glow);
       dust.frustumCulled = false;
-      const light = new THREE.PointLight(0x877aff, 0, 17);
-      group.add(dust, light);
-      active.add({ group, glow, light, pull, duration, age });
+      // Keep the scene light count stable. Changing it recompiles every
+      // lit material mid-combat. The lens shader supplies the violet halo.
+      group.add(dust);
+      active.add({ group, glow, pull, duration, age });
       return;
     }
     const glow = new THREE.MeshBasicMaterial({ color: 0xffc06e,
@@ -159,7 +166,6 @@ export function ultimateEffects(scene, audio) {
       }
       if (pull) {
         glow.uniforms.phase.value = t;
-        effect.light.intensity = 32 * Math.min(1, t * 5, (1 - t) * 10) * (1 + .13 * Math.sin(t*32));
         continue;
       }
       glow.opacity = Math.min(0.85, 4 * (1 - t));
@@ -168,5 +174,5 @@ export function ultimateEffects(scene, audio) {
       });
     }
   }
-  return { play, update, render: (renderer, camera) => renderLens(renderer, camera, active) };
+  return { warmup, play, update, render: (renderer, camera) => lens.render(renderer, camera, active) };
 }

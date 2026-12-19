@@ -6,6 +6,28 @@ import { clamp, lerp, damp, rand, pick, rayCapsuleT, raySphereT } from './util.j
 //  to bite. Headshots kill; every dog drops a piece of infected flesh.
 // =====================================================================================
 const CFG = { hp: 45, speed: 7.2, roam: 2.2, detect: 38, bite: 8, biteRange: 1.5, biteCool: 0.85 };
+export const DOG_INTERVAL = 75;
+const interior = { x: 1050, z: 0, radius: 340 };
+const within = (zone, x, z, margin = 0) =>
+  Math.hypot(x - zone.x, z - zone.z) <= zone.radius - margin;
+
+// Roll once for the party. Reserve four metres for the pack's spawn scatter.
+export function findDogPack(world, camps, bodies, roll = Math.random()) {
+  if (roll >= 0.2) return null;
+  for (const { pos, yaw } of bodies) {
+    const { x, z } = pos;
+    const camp = camps.find(c => Math.hypot(x - c.x, z - c.z) <= 65);
+    const zone = camp ? { x: camp.x, z: camp.z, radius: 65 } : interior;
+    if (!within(zone, x, z) || world.desert.insideOf(x, z) || world.inBuilding(x, z)) continue;
+    for (let i = 0; i < 8; i++) {
+      const spot = world.findSpot(x, z, 32, 54, yaw);
+      if (spot && within(zone, spot.x, spot.z, 4) && world.desertWeight(spot.x, spot.z) > 0.98)
+        return { ...spot, zone, size: roll < 0.04 ? 2 : 1 };
+    }
+  }
+  return null;
+}
+
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const matCache = new Map();
 const mat = (c, e = 0) => matCache.get(c + ':' + e) || matCache.set(c + ':' + e, new THREE.MeshLambertMaterial({ color: c, emissive: e, flatShading: true })).get(c + ':' + e);
@@ -60,8 +82,8 @@ export class Dogs {
   count() { return this.list.filter((d) => !d.dead).length; }
   clear() { for (const d of this.list) this.scene.remove(d.P.root); this.list.length = 0; }
 
-  spawnPack(x, z, n) {
-    const pack = { tx: x, tz: z, t: 0 };
+  spawnPack(x, z, n, zone) {
+    const pack = { tx: x, tz: z, t: 0, zone };
     for (let i = 0; i < n; i++) {
       const P = buildDog(), a = Math.random() * 6.28, r = rand(1, 4);
       const d = { P, pack, x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, y: 0, yaw: Math.random() * 6.28, hp: CFG.hp, dead: false, deadT: 0, state: 'roam',
@@ -113,8 +135,12 @@ export class Dogs {
       // ---- AI
       let speed = 0, tx = d.x, tz = d.z;
       if (alive && (d.dist < CFG.detect * (this.detectMul ?? 1) || d.state === 'chase')) d.state = 'chase';
-      if (!alive) d.state = 'roam';
-      if (d.state === 'roam') {
+      const zone = d.pack.zone;
+      if (!alive || (zone && !within(zone, px, pz))) d.state = 'roam';
+      if (zone && d.state === 'roam' && !within(zone, d.x, d.z, 6)) {
+        tx = zone.x; tz = zone.z; speed = CFG.roam;
+        d.pack.t = 0;
+      } else if (d.state === 'roam') {
         const pk = d.pack; pk.t -= dt;
         if (pk.t <= 0) { pk.t = rand(4, 9); pk.tx = d.x + rand(-30, 30); pk.tz = d.z + rand(-30, 30); }
         tx = pk.tx + Math.cos(d.ph) * 3; tz = pk.tz + Math.sin(d.ph) * 3;
@@ -139,10 +165,12 @@ export class Dogs {
       }
       let dx = tx - d.x, dz = tz - d.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       if (speed > 0) { W.steer(d.x, d.z, dx, dz, d.orbit, this.out); dx += this.out.x; dz += this.out.z; const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
+      const oldX = d.x, oldZ = d.z;
       d.x += dx * speed * dt; d.z += dz * speed * dt;
       for (const o of this.list) { if (o === d || o.dead) continue; const ox = d.x - o.x, oz = d.z - o.z, dd = Math.hypot(ox, oz); if (dd < 0.8 && dd > 1e-4) { d.x += ox / dd * (0.8 - dd) * 0.5; d.z += oz / dd * (0.8 - dd) * 0.5; } }
       if (alive && d.dist < 0.9) { const ox = d.x - px, oz = d.z - pz, dd = Math.hypot(ox, oz) || 1; d.x += ox / dd * (0.9 - d.dist); d.z += oz / dd * (0.9 - d.dist); }
       W.resolve(d, 0.35);
+      if (zone && !within(zone, d.x, d.z)) { d.x = oldX; d.z = oldZ; }
       d.y = W.hgt(d.x, d.z);
       d.speed = damp(d.speed, speed, 6, dt);
       const face = d.state === 'chase' && d.dist < 4 ? Math.atan2(px - d.x, pz - d.z) : speed > 0 ? Math.atan2(dx, dz) : d.yaw;

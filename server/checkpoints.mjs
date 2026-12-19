@@ -35,6 +35,9 @@ export function snapshot(sim) {
     version: 1,
     seed: sim.options.seed,
     ...fields(sim, 'time nextWave wave serial'),
+    ambientAt: sim.ambientAt,
+    nextNest: sim.encounters.nextNest,
+    nextPack: sim.encounters.nextPack,
     players: [...players],
     loot: [...sim.loot],
     loaded: [...sim.loaded],
@@ -62,6 +65,9 @@ export function snapshot(sim) {
 export function restore(sim, row) {
   if (row.version !== 1 || row.seed !== sim.options.seed) throw Error('Incompatible multiplayer checkpoint');
   Object.assign(sim, fields(row, 'time nextWave wave serial'));
+  sim.ambientAt = row.ambientAt ?? sim.time + 20;
+  sim.encounters.nextPack = row.nextPack ?? sim.time + sim.encounters.nextPack;
+  sim.encounters.nextNest = row.nextNest ?? sim.time + 12;
   sim.saved = new Map(row.players);
   sim.loot = new Map(row.loot);
   sim.loaded = new Set(row.loaded);

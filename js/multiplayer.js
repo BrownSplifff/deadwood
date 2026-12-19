@@ -164,7 +164,7 @@ export function setupMultiplayer(context) {
     roster,
     attempt = 0,
     seq = 0,
-    last = 0;
+    last = 0, lastMask = 0;
 
   function remove(id) {
     if (!peers.has(id)) return;
@@ -285,6 +285,9 @@ export function setupMultiplayer(context) {
       }
       const peer = peers.get(p.id);
       peer.target.set(p.x, p.y, p.z);
+      peer.vx = p.vx;
+      peer.vz = p.vz;
+      peer.lead = 0;
       peer.yaw = p.yaw;
       peer.down = p.down;
       peer.sword.visible = p.gun === 3;
@@ -500,8 +503,7 @@ export function setupMultiplayer(context) {
   }
   function update(dt) {
     const now = performance.now();
-    if (connected && now - last >= 50) {
-      last = now;
+    if (connected) {
       const active = G.mode === 'playing' && !G.chat && !G.waiting && !G.down;
       const flags = [
         keys.KeyW,
@@ -514,16 +516,20 @@ export function setupMultiplayer(context) {
         keys.KeyE,
       ];
       const mask = active ? flags.reduce((n, v, i) => (v ? n | (1 << i) : n), 0) : 0;
-      room.send('input', {
-        mask,
-        yaw: player.yaw,
-        pitch: player.pitch,
-        seq: ++seq,
-        ads: G.adsHeld,
-        sit: player.sitting,
-        flash: G.flashOn,
-      });
-      state.predict(seq);
+      if (now - last >= 50 || (mask !== lastMask && now - last >= 20)) {
+        last = now;
+        lastMask = mask;
+        room.send('input', {
+          mask,
+          yaw: player.yaw,
+          pitch: player.pitch,
+          seq: ++seq,
+          ads: G.adsHeld,
+          sit: player.sitting,
+          flash: G.flashOn,
+        });
+        state.predict(seq);
+      }
       if (now > nextPing) {
         nextPing = now + 2000;
         room.send('ping', now);
@@ -571,6 +577,11 @@ export function setupMultiplayer(context) {
       const stride = Math.min(0.55, group.position.distanceTo(target)) * Math.sin(now * 0.012);
       legs[0].rotation.x = stride;
       legs[1].rotation.x = -stride;
+      // Advance between 10 Hz snapshots, stopping after one missed interval.
+      const step = Math.min(dt, 0.1 - peer.lead);
+      peer.lead += step;
+      target.x += peer.vx * step;
+      target.z += peer.vz * step;
       group.position.lerp(target, alpha);
       const angle = yaw - group.rotation.y;
       group.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;

@@ -1,4 +1,4 @@
-﻿import { Dogs } from '../js/dogs.js';
+﻿import { Dogs, DOG_INTERVAL, findDogPack } from '../js/dogs.js';
 import { HangingDead } from '../js/hazards.js';
 import { NPCs } from '../js/npcs.js';
 import { SandWorms } from '../js/worms.js';
@@ -22,7 +22,8 @@ export class Encounters {
     this.groups = new Map();
     this.saved = new Map();
     this.nests = new Map();
-    this.lastPack = 0;
+    this.nextNest = 12;
+    this.nextPack = DOG_INTERVAL;
     this.active = [];
   }
   load(ci, cd) {
@@ -45,10 +46,12 @@ export class Encounters {
       if (sim.rail.inside(pos.x, pos.z) === coach) sim.rail.wake(coach);
     }
     for (const [id, n] of this.nests) {
-      if (sim.zombies.count() >= limit) break;
+      if (sim.time < this.nextNest || sim.zombies.count() >= limit || sim.zombies.count('sand') >= 2) break;
       if (distance(nearest(n).body.pos, n) < 50) {
         sim.zombies.spawnBuried('walker', n.x, n.z, 'sand', 13);
         this.nests.delete(id);
+        this.nextNest = sim.time + 12;
+        break;
       }
     }
     for (const cp of DESERT_PLAN.camps)
@@ -74,17 +77,15 @@ export class Encounters {
         };
         this.groups.set(zone.id, { kind: 'worm', system, point: zone });
       }
-    if (sim.time >= this.lastPack) {
-      this.lastPack = sim.time + 26;
-      for (const p of players) {
-        const { x, z } = p.body.pos;
-        if (sim.world.desertWeight(x, z) < 0.6) continue;
-        const spot = sim.world.findSpot(x, z, 48, 78);
-        if (!spot) continue;
+    if (sim.time >= this.nextPack) {
+      this.nextPack = sim.time + DOG_INTERVAL;
+      const spot = !this.groups.has('dogs') &&
+        findDogPack(sim.world, DESERT_PLAN.camps, players.map(p => p.body));
+      if (spot) {
         const system = new Dogs(...this.args);
-        system.spawnPack(spot.x, spot.z, 3);
+        system.spawnPack(spot.x, spot.z, spot.size, spot.zone);
         system.onKill = (d) => sim.drop('flesh', d, 1);
-        this.groups.set('pack' + ++sim.serial, { kind: 'dog', point: spot, system });
+        this.groups.set('dogs', { kind: 'dog', point: spot, system });
       }
     }
     this.active = [];

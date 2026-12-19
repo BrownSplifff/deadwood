@@ -1,6 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
+import { Dogs, findDogPack } from '../js/dogs.js';
 import { DESERT_PLAN } from '../js/world.js';
 import { SPAWN, biomeWeights } from '../js/biomes.js';
 import { nearby, climate } from '../js/regions.js';
@@ -11,6 +12,18 @@ const sim = new Simulation({ seed: 1337, level: 'Standard' }, (event, data, id) 
   messages.push({ event, data, id }),
 );
 const join = (id, slot) => sim.receive({ id, slot, type: 'enter', name: id });
+test('multiplayer waits 30 seconds and spawns one wave zombie per survivor', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  for (let slot = 0; slot < 4; slot++)
+    game.receive({ id: String(slot), slot, type: 'enter', name: 'Player' + slot });
+  game.world.findSpot = (x, z) => ({ x: x + 35, z });
+  game.time = 29.94;
+  game.step(0.05);
+  assert.equal(game.zombies.count('wave'), 0);
+  game.step(0.05);
+  assert.equal(game.zombies.count('wave'), 4);
+  assert.equal(game.nextWave, game.time + (game.sky.red ? 60 : 110));
+});
 join('a', 0);
 join('b', 1);
 const a = sim.players.get('a'),
@@ -18,6 +31,39 @@ const a = sim.players.get('a'),
 const act = (p, kind, data = {}) => sim.receive({ id: p.id, type: 'action', data: { kind, ...data } });
 const input = (p, mask) =>
   sim.receive({ id: p.id, type: 'input', data: { seq: p.seq + 1, yaw: 0, pitch: 0, mask } });
+
+test('dogs are rare and limited to the desert interior or a camp perimeter', () => {
+  const world = {
+    desert: { insideOf: () => null },
+    inBuilding: () => false,
+    desertWeight: () => 1,
+    findSpot: (x, z) => ({ x: x + 40, z }),
+  };
+  const camps = [{ x: 530, z: 50 }];
+  const find = (x, z, roll = 0.1) => findDogPack(world, camps, [{ pos: { x, z } }], roll);
+  assert.equal(find(SPAWN.x, SPAWN.z), null);
+  assert.equal(find(530, 116), null);
+  assert.equal(find(530, 50).size, 1);
+  assert.equal(find(575, 50), null); // candidate lies beyond camp
+  assert.equal(find(1050, 0, 0.2), null);
+  assert.equal(find(1050, 0, 0.02).size, 2);
+  assert.equal(find(1450, 0), null);
+});
+
+test('an alerted dog turns back when its target leaves camp territory', () => {
+  const dogs = new Dogs({ add() {} }, {
+    hgt: () => 0, steer() {}, resolve() {},
+  }, {}, {});
+  const zone = { x: 530, z: 50, radius: 65 };
+  dogs.spawnPack(590, 50, 1, zone);
+  const dog = dogs.list[0];
+  dog.x = 594;
+  dog.z = 50;
+  dog.state = 'chase';
+  dogs.update(0.05, 1, { pos: { x: 597, z: 50 } }, true);
+  assert.equal(dog.state, 'roam');
+  assert.ok(dog.x < 594);
+});
 
 test('new players start on sand about ten metres from the trees with four clear slots', () => {
   const weights = biomeWeights(SPAWN.x, SPAWN.z);
@@ -218,6 +264,8 @@ test('SQLite checkpoint restores world and inventory only to the matching identi
   a.inv.add('coin', 7);
   sim.stones.active.add('camp');
   const expected = a.body.pos.toArray();
+  sim.ambientAt = sim.time + 31;
+  sim.encounters.nextNest = sim.time + 9;
   let store = await openStore(file, 'world');
   try {
     store.write(snapshot(sim));
@@ -225,6 +273,8 @@ test('SQLite checkpoint restores world and inventory only to the matching identi
     store = await openStore(file, 'world');
     const fresh = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
     restore(fresh, store.read());
+    assert.equal(fresh.ambientAt, sim.ambientAt);
+    assert.equal(fresh.encounters.nextNest, sim.encounters.nextNest);
     fresh.receive({ id: 'new', name: a.name, slot: 0, type: 'enter', identity: 'stranger' });
     assert.equal(fresh.players.get('new').inv.count('coin'), 0);
     fresh.receive({ id: 'old', name: 'other', slot: 1, type: 'enter', identity: 'owner' });

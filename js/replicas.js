@@ -27,6 +27,7 @@ export function replicas(context) {
     team = [];
   const known = new Set(),
     history = new Map();
+  let correctionX = 0, correctionZ = 0;
   function predict(seq) {
     history.set(seq, player.pos.clone());
     if (history.size > 60) history.delete(history.keys().next().value);
@@ -63,7 +64,7 @@ export function replicas(context) {
       survive: data.seconds,
       wave: data.wave || 1,
       waveState: data.wave ? 'active' : 'prep',
-      prepT: 10 - data.seconds,
+      prepT: (data.nextWave ?? 10) - data.seconds,
       infection: data.infection,
       kills: data.kills,
       battery: data.battery,
@@ -151,29 +152,41 @@ export function replicas(context) {
       // Keep the displacement predicted since the acknowledged input was sent.
       const then = history.get(data.seq);
       for (const key of history.keys()) if (key <= data.seq) history.delete(key);
+      // A repeated acknowledgement has no new prediction to reconcile.
+      if (!then && !data.full && !G.down && G.mode === 'playing' &&
+          Math.hypot(self.x - player.pos.x, self.z - player.pos.z) <= 2) return;
       const lag = then ? 0.05 : Math.min(0.12, (G.ping || 0) / 2000 + 0.04);
       const dx = self.x + self.vx * lag - (then ?? player.pos).x,
         dz = self.z + self.vz * lag - (then ?? player.pos).z;
       const error = Math.hypot(dx, dz);
       if (error > 2 || G.down || G.mode !== 'playing') {
         history.clear();
+        correctionX = correctionZ = 0;
         player.pos.set(self.x, self.y, self.z);
         player.vx = self.vx;
         player.vy = self.vy;
         player.vz = self.vz;
       } else {
-        player.pos.x += dx * 0.32;
-        player.pos.z += dz * 0.32;
-        for (const predicted of history.values()) {
-          predicted.x += dx * 0.32;
-          predicted.z += dz * 0.32;
-        }
-        world.resolve(player.pos, 0.4, player.pos.y);
+        correctionX = dx;
+        correctionZ = dz;
         if (Math.abs(self.y - player.pos.y) > 1.5) player.pos.y = self.y;
       }
     }
   }
   function animate(dt) {
+    if (Math.abs(correctionX) + Math.abs(correctionZ) > 0.001) {
+      const blend = 1 - Math.exp(-6 * dt);
+      const dx = correctionX * blend, dz = correctionZ * blend;
+      correctionX -= dx;
+      correctionZ -= dz;
+      player.pos.x += dx;
+      player.pos.z += dz;
+      for (const predicted of history.values()) {
+        predicted.x += dx;
+        predicted.z += dz;
+      }
+      world.resolve(player.pos, 0.4, player.pos.y);
+    }
     regional.animate(dt, G.T);
     const k = 1 - Math.exp(-16 * dt);
     for (const e of enemies.values()) {
@@ -198,6 +211,7 @@ export function replicas(context) {
     }
   }
   function clear() {
+    correctionX = correctionZ = 0;
     regional.clear();
     history.clear();
     known.clear();

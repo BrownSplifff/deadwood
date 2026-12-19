@@ -159,7 +159,9 @@ try {
     await a.evaluate(() => testSocket.close());
     await a.waitForFunction(() => document.querySelector('#team-log').textContent.includes('Reconnected'));
     await a.waitForFunction(() => !__dw.G.waiting && __dw.inventory.count('battery') === 0);
-    await Promise.all(pages.map((p) => p.waitForFunction(() => __dw.zombies.list.length >= 4)));
+    await Promise.all(pages.map((p) => p.waitForFunction(
+      () => __dw.zombies.count('wave') === 4, undefined, { timeout: 45000 },
+    )));
     console.log('Custom world, chat, drop, reconnect and horde OK');
     console.log(
       await b.evaluate(async () => {

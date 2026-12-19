@@ -28,7 +28,7 @@ const closest = (items, point) =>
 const pick = (obj, keys) => Object.fromEntries(keys.split(' ').map((k) => [k, obj[k]]));
 const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ControlLeft', 'Space', 'KeyE'];
 const radius = Math.min(3, Math.max(1, Number(process.env.INTEREST_RADIUS) || 1));
-const limit = Math.min(150, Math.max(5, Number(process.env.ENEMY_LIMIT) || 60));
+const limit = Math.min(150, Math.max(5, Number(process.env.ENEMY_LIMIT) || 12));
 
 export class Simulation {
   constructor(options, send) {
@@ -37,8 +37,8 @@ export class Simulation {
     this.send = send;
     this.time = 0;
     this.skyDeaths = new Map();
-    this.ambientAt = 3;
-    this.nextWave = 10;
+    this.ambientAt = 20;
+    this.nextWave = 30;
     this.wave = 0;
     this.serial = 0;
     this.nextFrame = 0;
@@ -535,7 +535,7 @@ export class Simulation {
     const active = (e) => alive.some((p) => nearby(p.body.pos, e, radius));
     let count = z.list.filter((e) => !e.dead && active(e)).length;
     if (this.time >= this.ambientAt) {
-      this.ambientAt = this.time + 4;
+      this.ambientAt = this.time + 35;
       for (const { body: b } of alive) {
         const { x, z: cz } = b.pos;
         if (count >= limit || z.list.some((e) => e.tag === 'ambient' && !e.dead && distance(e, b.pos) < 85))
@@ -558,42 +558,36 @@ export class Simulation {
     }
     if (this.time >= this.nextWave) {
       this.wave++;
-      this.nextWave = this.time + (this.sky.red ? 28 : 55);
+      this.nextWave = this.time + (this.sky.red ? 60 : 110);
       this.send('notice', 'Horde ' + this.wave);
       z.hpMul = 1 + Math.max(0, this.wave - 5) * 0.06;
       z.spdMul = 1 + Math.min(0.25, Math.max(0, this.wave - 5) * 0.03);
-      for (const p of alive)
-        for (let i = 0; i < Math.min(12, 3 + this.wave) && count < limit; i++) {
-          const pos = p.body.pos,
-            spot = w.findSpot(pos.x, pos.z, 28, 55);
-          if (!spot) continue;
-          const desert = w.desertWeight(spot.x, spot.z) > 0.5;
-          const type =
-            i === 0 && this.wave % 5 === 0
-              ? 'giant'
-              : i === 1 && this.wave >= 4
-                ? 'sprinter'
-                : i === 2 && this.wave >= 2
-                  ? 'runner'
-                  : !desert && i === 3
-                    ? 'twisted'
-                    : 'walker';
-          const e = z.spawn(type, spot.x, spot.z, 'wave', desert);
-          e.state = 'chase';
-          count++;
-        }
+      // Rotate priority when the remaining slots cannot cover the whole party.
+      for (let i = 0; i < alive.length && count < limit; i++) {
+        const pos = alive[(this.wave - 1 + i) % alive.length].body.pos;
+        const spot = w.findSpot(pos.x, pos.z, 28, 55);
+        if (!spot) continue;
+        const desert = w.desertWeight(spot.x, spot.z) > 0.5;
+        let type = 'walker';
+        if (i === 0 && this.wave % 5 === 0) type = 'giant';
+        else if (this.wave >= 4 && (this.wave + i) % 4 === 0) type = 'sprinter';
+        else if (this.wave >= 2 && (this.wave + i) % 2 === 0) type = 'runner';
+        else if (!desert && this.wave >= 3) type = 'twisted';
+        z.spawn(type, spot.x, spot.z, 'wave', desert).state = 'chase';
+        count++;
+      }
     }
     for (const p of alive) {
       const pos = p.body.pos;
       for (const v of VILLAGES)
-        if (!this.visited.has(v.idx) && distance(pos, v) < 95 && count + 6 <= limit) {
+        if (!this.visited.has(v.idx) && distance(pos, v) < 95 && count + 2 + Number(!!v.boss) <= limit) {
           this.visited.add(v.idx);
-          for (const s of v.corpses.slice(0, 2)) {
+          for (const s of v.corpses.slice(0, 1)) {
             z.spawnDormant(s.x, s.z, 'village');
             count++;
           }
-          for (let i = 0; i < (v.small ? 2 : 3); i++) {
-            const e = z.spawn(i ? 'walker' : 'runner', v.x + 5 * i, v.z + 4, 'village');
+          {
+            const e = z.spawn('runner', v.x, v.z + 4, 'village');
             e.home = v;
             e.homeR = 30;
             count++;
@@ -729,6 +723,7 @@ export class Simulation {
         team,
         seconds: this.time,
         wave: this.wave,
+        nextWave: this.nextWave,
         seq: p.seq,
         full: !!p.full,
         serverTime: Date.now(),

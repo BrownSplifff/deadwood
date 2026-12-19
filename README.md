@@ -72,7 +72,7 @@ and simulation workers live on that process.
 Use `.env.example` as a reference. Supply values through the platform environment
 or Node's `--env-file` option. The server accepts a comma-separated list of
 exact origins. `TICK_HZ` defaults to 20, `INTEREST_RADIUS` to one 100 m chunk
-in each direction, `ENEMY_LIMIT` to 60, `MAX_ROOMS` to four and
+in each direction, `ENEMY_LIMIT` to 12, `MAX_ROOMS` to four and
 `RECONNECT_SECONDS` to 45. Checkpoints run every 30 seconds and on departure.
 Without a database, rooms end when the last seat and reconnection expire.
 
@@ -338,7 +338,8 @@ to the bonfire to sit down for a while. They groan now and then. Passive — the
 shooting one (80 health) angers the camp.
 
 ### Infected dogs (desert)
-Packs of 3–5 mangy dogs with infected sores and glowing eyes. They roam until you come within
+Infected dogs hunt alone or in pairs in the central desert and around cultist camps.
+They turn back at the edge of their territory. They roam until you come within
 38 m or fire nearby, then **circle you and dart in** to bite (8 damage, every 0.85 s within
 1.5 m) at 7.2 m/s. 45 health, headshots kill. Each drops one piece of infected flesh.
 
@@ -422,28 +423,33 @@ you or be hit. Each co-op player experiences their own sightings.
 
 ## 10. How enemies spawn
 
-### Waves
-- Wave sizes: **5, 8, 12, 16, 20**, then +4 per wave.
-- First wave after 10 s, then **15 s** of preparation between waves (countdown on the HUD).
+### Multiplayer waves
+The first wave starts after 30 seconds. Each wave adds up to one zombie per living survivor.
+Waves normally start 110 seconds apart, or 60 seconds apart during a red sky.
+The server checks for new roamers every 35 seconds after the first 20 seconds.
+
+### Solo waves
+- Waves start with **1, 2, 2, 3, 3** zombies and grow to a maximum of eight.
+- First wave after 30 s, then **40 s** of preparation between waves (countdown on the HUD).
 - Zombies appear 45–78 m away, **outside your field of view**, never inside buildings, water or
   pyramids. In the desert they **burrow up out of the sand**.
-- At most 12 / 16 / 22 wave zombies at once (Low / Medium / High quality); the rest queue.
-  They arrive every 0.5 s while fewer than 4 are alive, otherwise every 1.2 s.
+- At most 4 / 5 / 7 wave zombies at once (Low / Medium / High quality). The rest queue.
+  They arrive four seconds apart.
 - **Composition:** runners from wave 3 (20% + 5% per wave, max 50%); sprinters from wave 4
   (8% + 3% per wave, max 25%), plus up to +15% in dark sectors.
 - **Scaling after wave 5:** +6% health and +3% speed per wave (speed capped at +25%).
 - Clearing a wave drops an ammo box and a medkit or battery near you.
 - Waves pause while you are inside a pyramid and resume when you come out.
 
-### Other spawns
+### Other solo spawns
 | Source | Rule |
 |---|---|
-| **Roamers** | Up to 3/5/7 (by quality) wandering zombies, more in dark sectors and far from spawn; appear 60–120 m away, removed beyond 180 m. Desert roamers wear desert rags. |
-| **Drawn by gunfire** | each shot from a gun louder than 60 m (rifle, sniper) has a loudness/450 chance (rifle 16%, sniper 27%) to bring a zombie from 55–85 m away that investigates the shot. |
-| **Villages** | when you come within 170 m: 3 dormant + 3 wandering zombies (2 + 2 in small villages), plus the Butcher if the village has one. Removed again beyond 330 m. |
-| **Sand nests** | buried zombies placed near ruins, settlements, pyramid rooms and dead ends; they spawn when you are within 55 m (max 12 buried/emerged at once). A nest whose zombie you kill never refills this session. |
-| **Dog packs** | in the desert, every 18–32 s (75% chance) a pack of 3–5 appears 70–110 m away out of view, up to 8 dogs alive. |
-| **Giant dead** | in the forest, every 20 s (60% chance) if none is around, 70–110 m away. One at a time; removed beyond 260 m. |
+| **Roamers** | Up to 1/2/2 (by quality) wandering zombies, checked every 25 seconds, more in dark sectors and far from spawn; appear 60–120 m away, removed beyond 180 m. Desert roamers wear desert rags. |
+| **Drawn by gunfire** | each shot from a gun louder than 60 m (rifle, sniper) has a weather-adjusted loudness/1500 chance to bring a zombie from 55–85 m away that investigates the shot. |
+| **Villages** | when you come within 170 m: one dormant zombie and one wandering zombie, plus the Butcher if the village has one. Removed again beyond 330 m. |
+| **Sand nests** | buried zombies placed near ruins, settlements, pyramid rooms and dead ends; they spawn when you are within 55 m (one per 12 seconds, up to two at once). A nest whose zombie you kill never refills this session. |
+| **Infected dogs** | Only in the central desert or within 65 m of a cultist camp. Both modes roll once every 75 seconds with a 20% chance of one dog or a pair. Only one pack can be active across the party. |
+| **Giant dead** | in the forest, every 60 s (60% chance) if none is around, 70–110 m away. One at a time; removed beyond 260 m. |
 | **Hanging Dead** | fixed spots along the Hanging Woods trails (1–3 per 100 m chunk of belt). |
 | **Mummy summons** | see §9. |
 
@@ -942,7 +948,7 @@ An abandoned railway cuts through the forest and Deep Forest. Rusted rails, brok
 damaged bridges lead to four coaches, including a derailed coach. Enter through a side doorway.
 Look beneath the seats for supplies. Some bodies near the tracks are dormant zombies.
 
-One coach holds 18 dormant zombies. Entering, pressing **E** at a door, firing nearby or hitting an
+One coach holds four dormant zombies. Entering, pressing **E** at a door, firing nearby or hitting an
 occupant wakes the horde. Some zombies climb through broken windows while others take the doors.
 The coach contains ammunition, medkits, batteries, food, water and a relic. Killed occupants and
 collected rewards stay gone when the coach streams out and when you continue from a waystone save.

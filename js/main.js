@@ -16,7 +16,7 @@ import { HangingDead } from './hazards.js';
 import { NPCs } from './npcs.js';
 import { Mummy } from './mummy.js';
 import { Inventory, InventoryUI, ITEMS } from './inventory.js';
-import { Dogs } from './dogs.js';
+import { Dogs, DOG_INTERVAL, findDogPack } from './dogs.js';
 import { SandWorms } from './worms.js';
 import { DesertLife } from './desert-life.js';
 import { Railway } from './railway.js';
@@ -31,16 +31,16 @@ const DEBUG = params.has('debug');
 // ------------------------------------------------------------------ settings
 const dpr = window.devicePixelRatio || 1;
 const QUALITY = {
-  low:    { pr: 0.75, shadows: 0,    treeFrac: 0.5,  lodNear: 22, grassDensity: 1, grassRadius: 22, fog: 62, maxZ: 12, ambient: 3, zShadow: false, particles: 150, mist: 8 },
-  medium: { pr: 1,    shadows: 1024, treeFrac: 0.75, lodNear: 38, grassDensity: 2, grassRadius: 34, fog: 78, maxZ: 16, ambient: 5, zShadow: false, particles: 250, mist: 16 },
-  high:   { pr: Math.min(dpr, 1.5), shadows: 2048, treeFrac: 1, lodNear: 54, grassDensity: 3, grassRadius: 46, fog: 102, maxZ: 22, ambient: 7, zShadow: true, particles: 320, mist: 26 },
+  low:    { pr: 0.75, shadows: 0,    treeFrac: 0.5,  lodNear: 22, grassDensity: 1, grassRadius: 22, fog: 62, maxZ: 4, ambient: 1, zShadow: false, particles: 150, mist: 8 },
+  medium: { pr: 1,    shadows: 1024, treeFrac: 0.75, lodNear: 38, grassDensity: 2, grassRadius: 34, fog: 78, maxZ: 5, ambient: 2, zShadow: false, particles: 250, mist: 16 },
+  high:   { pr: Math.min(dpr, 1.5), shadows: 2048, treeFrac: 1, lodNear: 54, grassDensity: 3, grassRadius: 46, fog: 102, maxZ: 7, ambient: 2, zShadow: true, particles: 320, mist: 26 },
 };
 const settings = { sens: 1, vol: 0.8, quality: 'medium' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('deadwood-settings') || '{}')); } catch (e) { /* ignore */ }
 if (!QUALITY[settings.quality]) settings.quality = 'medium';
 const saveSettings = () => { try { localStorage.setItem('deadwood-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
 
-const CFG = { prepTime: 15, firstPrep: 10, supplyEvery: 22, maxSupplies: 14, pickupRange: 2.4, medHeal: 50, batteryLife: 300, maxSpares: 5 };
+const CFG = { prepTime: 40, firstPrep: 30, supplyEvery: 22, maxSupplies: 14, pickupRange: 2.4, medHeal: 50, batteryLife: 300, maxSpares: 5 };
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = $('game');
@@ -60,7 +60,7 @@ const audio = new GameAudio();
 const ultimates = ultimateEffects(scene, audio);
 audio.setVolume(settings.vol);
 import { loadModels } from './model-pack.js';
-await loadModels();
+await Promise.all([loadModels(), ultimates.warmup(renderer, camera)]);
 const world = createWorld(scene);
 audio.setFire(world.firePos);
 const fx = new Particles(scene, 320);
@@ -102,8 +102,8 @@ const G = {
   mode: 'menu', noLock: false,
   survive: 0, kills: 0, wave: 1, wavesCleared: 0, waveState: 'prep', prepT: CFG.firstPrep, toSpawn: 0, spawnT: 0,
   flashOn: true, battery: 100, flickT: 0, dmgFlash: 0, hbT: 0, hitT: 0, deadT: 0, supplyT: CFG.supplyEvery, T: 0, bannerT: 0, areaT: 0,
-  lookDX: 0, lookDY: 0, mouseDown: false, adsHeld: false, dark: 0, eventT: 20, ambientT: 2, lastArea: null, darkMsgT: 0,
-  infection: 0, shake: 0, dogT: 15, giantT: 20, wormZone: null, transformT: 0, grabbed: null, cause: '', biome: 'forest', indoor: 0, nestT: 0, ringT: 0, breathT: 10, toastT: 0, infHbT: 5,
+  lookDX: 0, lookDY: 0, mouseDown: false, adsHeld: false, dark: 0, eventT: 20, ambientT: 20, lastArea: null, darkMsgT: 0,
+  infection: 0, shake: 0, dogT: DOG_INTERVAL, giantT: 60, wormZone: null, transformT: 0, grabbed: null, cause: '', biome: 'forest', indoor: 0, nestT: 0, ringT: 0, breathT: 10, toastT: 0, infHbT: 5,
 };
 const keys = {};
 const supplies = [];
@@ -126,7 +126,7 @@ const weapon = new Weapon({
       animals.noise(o.x, o.z, def.loud * weather.hearing);
       dogs.alert(o.x, o.z, def.loud * 0.8 * weather.hearing);
       // sound-sensitive zombies out in the dark come for the noise
-      if (def.loud >= 60 && Math.random() < def.loud * weather.hearing / 450 && zombies.count('ambient') < QUALITY[settings.quality].ambient + 4) {
+      if (!G.online && def.loud >= 60 && Math.random() < def.loud * weather.hearing / 1500 && zombies.count('ambient') < QUALITY[settings.quality].ambient + 1) {
         const sp = world.findSpot(o.x, o.z, 55, 85, player.yaw);
         if (sp) { const e = zombies.spawn(forestType(rollType(0.2), sp), sp.x, sp.z, 'ambient'); e.state = 'investigate'; e.tx = o.x + rand(-5, 5); e.tz = o.z + rand(-5, 5); e.invT = 20; }
       }
@@ -309,7 +309,7 @@ function resetGame() {
   zombies.hpMul = 1; zombies.spdMul = 1;
   Object.assign(G, { survive: 0, kills: 0, wave: 1, wavesCleared: 0, waveState: 'prep', prepT: CFG.firstPrep, toSpawn: 0, spawnT: 0,
     flashOn: true, battery: 100, flickT: 0, dmgFlash: 0, hbT: 0, hitT: 0, deadT: 0, supplyT: CFG.supplyEvery, mouseDown: false, adsHeld: false,
-    dark: 0, eventT: 25, ambientT: 2, lastArea: null, darkMsgT: 0 });
+    dark: 0, eventT: 25, dogT: DOG_INTERVAL, nestT: 12, giantT: 60, ambientT: 20, lastArea: null, darkMsgT: 0 });
   for (const s of vstate) { s.populated = false; s.v.bossDead = false; }
   G.infection = 0; G.transformT = 0; G.grabbed = null; G.cause = ''; G.biome = ''; G.indoor = 0; G.acidFlash = 0;
   $('game').style.filter = '';
@@ -334,6 +334,7 @@ function resetGame() {
 // ------------------------------------------------------------------ input
 function tryUltimate(kind) {
   if (G.mode !== 'playing' || G.transformT || (G.online && (G.down || G.waiting))) return;
+  if (!G.online && kind === 'singularity' && zombies.singularities?.length) return;
   if (inventory.count('flesh') < COST) showPromptFlash('Ultimate requires 10 infected flesh');
   else if (G.online) multiplayer.action(kind);
   else ultimates.play(castUltimate(player, inventory, zombies, kind, [npcs], cultistKill));
@@ -637,7 +638,7 @@ function talkToVillager(person) {
 }
 
 // ------------------------------------------------------------------ waves
-const waveCount = (n) => (n <= 5 ? [5, 8, 12, 16, 20][n - 1] : 20 + (n - 5) * 4);
+const waveCount = (n) => Math.min(8, 1 + Math.floor(n / 2));
 function showBanner(text, sub = '', ms = 2800) {
   const b = $('banner');
   b.innerHTML = text + (sub ? `<small>${sub}</small>` : '');
@@ -668,7 +669,7 @@ function updateWaves(dt) {
   if (G.waveState === 'prep') { G.prepT -= dt; if (G.prepT <= 0) startWave(); return; }
   const max = QUALITY[settings.quality].maxZ, alive = zombies.aliveCount();
   G.spawnT -= dt;
-  if (G.toSpawn > 0 && alive < max && G.spawnT <= 0 && G.indoor < 0.5) { if (spawnOne()) { G.toSpawn--; G.spawnT = alive < 4 ? 0.5 : 1.2; } }
+  if (G.toSpawn > 0 && alive < max && G.spawnT <= 0 && G.indoor < 0.5) { if (spawnOne()) { G.toSpawn--; G.spawnT = 4; } }
   if (G.toSpawn === 0 && alive === 0) {
     G.wavesCleared++; G.wave++;
     G.waveState = 'prep'; G.prepT = CFG.prepTime;
@@ -687,9 +688,9 @@ function updateVillages() {
     if (d < 45) inArea = v;
     if (!s.populated && d < 170) {
       s.populated = true;
-      const spots = v.corpses.slice().sort(() => Math.random() - 0.5);
-      for (let i = 0; i < (v.small ? 2 : 3) && i < spots.length; i++) { const e = zombies.spawnDormant(spots[i].x + rand(-1.5, 1.5), spots[i].z + rand(-1.5, 1.5), 'village'); e.village = v; }
-      for (let i = 0; i < (v.small ? 2 : 3); i++) {
+      const spot = v.corpses[Math.floor(Math.random() * v.corpses.length)];
+      if (spot) zombies.spawnDormant(spot.x + rand(-1.5, 1.5), spot.z + rand(-1.5, 1.5), 'village').village = v;
+      {
         const a = Math.random() * 6.28, r = rand(4, 24), e = zombies.spawn(Math.random() < 0.3 ? 'runner' : 'walker', v.x + Math.cos(a) * r, v.z + Math.sin(a) * r, 'village');
         e.village = v; e.home = v; e.homeR = 30;
       }
@@ -705,7 +706,7 @@ function updateVillages() {
 function updateAmbient(dt) {
   G.ambientT -= dt;
   if (G.ambientT > 0) return;
-  G.ambientT = 2;
+  G.ambientT = 25;
   const px = player.pos.x, pz = player.pos.z;
   for (const e of zombies.list.slice()) if (e.tag === 'ambient' && !e.dead && e.dist > 180) zombies.remove(e);
   const want = Math.min(QUALITY[settings.quality].ambient, Math.round(1 + G.dark * 6 + Math.min(1, Math.hypot(px - SPAWN.x, pz - SPAWN.z) / 200) * 2));
@@ -1001,14 +1002,14 @@ function regNest(id, x, z, owner) { if (!clearedNests.has(id) && !nests.has(id))
 function registerChunkNests(ci, cd) { cd.nests.forEach((n, k) => regNest(ci + ':n' + k, n.x, n.z, ci)); }
 function unregisterNests(owner) { for (const [id, n] of nests) if (n.owner === owner) { if (n.e && n.e.state === 'buried') zombies.remove(n.e); nests.delete(id); } }
 function updateNests(dt) {
-  G.nestT -= dt; if (G.nestT > 0) return; G.nestT = 0.5;
+  G.nestT -= dt; if (G.nestT > 0) return; G.nestT = 12;
   const px = player.pos.x, pz = player.pos.z;
   for (const e of zombies.list.slice()) if (e.tag === 'sand' && !e.dead && e.dist > 220) { const n = nests.get(e.nestId); if (n) n.e = null; zombies.remove(e); }
   let sand = zombies.count('sand');
   for (const n of nests.values()) {
     if (n.e) { if (!zombies.list.includes(n.e)) n.e = null; continue; }
-    if (sand >= 12) break;
-    if (Math.hypot(n.x - px, n.z - pz) < 55) { n.e = zombies.spawnBuried(rollType(0.1), n.x, n.z, 'sand', rand(10, 15)); n.e.nestId = n.id; sand++; }
+    if (sand >= 2) break;
+    if (Math.hypot(n.x - px, n.z - pz) < 55) { n.e = zombies.spawnBuried(rollType(0.1), n.x, n.z, 'sand', rand(10, 15)); n.e.nestId = n.id; sand++; break; }
   }
 }
 // desert structures stream their loot / nests / NPCs / boss in and out
@@ -1043,15 +1044,13 @@ function updateDesertLife(dt) {
   const px = player.pos.x, pz = player.pos.z;
   G.dogT -= dt;
   if (G.dogT <= 0) {
-    G.dogT = rand(18, 32);
-    if ((G.desertW || 0) > 0.6 && G.indoor < 0.5 && dogs.count() < 8 && Math.random() < 0.75) {
-      const sp = world.findSpot(px, pz, 70, 110, player.yaw);
-      if (sp) dogs.spawnPack(sp.x, sp.z, 3 + Math.floor(Math.random() * 3));
-    }
+    G.dogT = DOG_INTERVAL;
+    const sp = !dogs.count() && findDogPack(world, DESERT_PLAN.camps, [player]);
+    if (sp) dogs.spawnPack(sp.x, sp.z, sp.size, sp.zone);
   }
   G.giantT -= dt;
   if (G.giantT <= 0) {
-    G.giantT = 20;
+    G.giantT = 60;
     for (const e of zombies.list.slice()) if (e.tag === 'giant' && !e.dead && e.dist > 260) zombies.remove(e);
     if ((G.desertW || 0) < 0.2 && (G.ringW || 0) < 0.3 && G.indoor < 0.5 && zombies.count('giant') < 1 && Math.random() < 0.6) {
       const sp = world.findSpot(px, pz, 70, 110, player.yaw);

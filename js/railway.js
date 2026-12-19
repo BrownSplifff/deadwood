@@ -3,7 +3,7 @@ import { CH, HALF, NCH, VILLAGES, CAMP } from './world.js';
 import { bakeGroup, hash2, lerp, clamp } from './util.js';
 import { BAKED_MAT, makeCorpse } from './zombies.js';
 
-export const RAIL = { minX: -202, maxX: 182, interval: 1.2, horde: 18, wakeRadius: 22 };
+export const RAIL = { minX: -202, maxX: 182, interval: 1.2, horde: 4, wakeRadius: 22 };
 const boxGeo = new THREE.BoxGeometry();
 const colors = { rust: 0x543023, wood: 0x30231b, gravel: 0x48473d, green: 0x343d32,
   red: 0x57312d, roof: 0x282e2c, inside: 0x393027, seat: 0x503331, moss: 0x3c4d28, blood: 0x351512,
@@ -297,8 +297,10 @@ export class Railway {
       ['ammo', -7.25, 0.92, 3], ['med', -4.1, -0.86, 2], ['battery', -1.2, 0.87, 2],
       ['canned', 1.4, -0.9, 2], ['water', 4.5, 0.9, 2], ['relic', 7.4, -0.87, 1],
     ] : [['ammo', -4.05, 0.78, 1], ['battery', 3.15, -0.95, 1]]);
-    const count = c.infested ? RAIL.horde : 2;
-    for (let i = 0; i < count; i++) {
+    const count = c.infested ? RAIL.horde : 1;
+    for (let slot = 0; slot < count; slot++) {
+      // Keep the original seat IDs for saved kills, spread across both aisles.
+      const i = c.infested ? Math.floor((slot + 0.75) * 18 / count) : slot;
       const id = 'rail:enemy:' + c.id + ':' + i;
       if (this.taken.has(id)) continue;
       const x = c.infested ? c.x - 7.4 + (i % 9) * 1.82 : c.x + (i ? 7.5 : -6.5);

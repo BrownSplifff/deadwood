@@ -84,13 +84,18 @@ export function gravityLens() {
   });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   plane.frustumCulled = false;
-  return (renderer, camera, active) => {
+  function render(renderer, camera, active) {
     let copied = false;
     for (const effect of active) {
       if (!effect.pull) continue;
       const pos = effect.group.position;
       view.copy(pos).applyMatrix4(camera.matrixWorldInverse);
       if (view.z >= -.2 || view.z < -100) continue;
+      // Match the vertex shader's billboard bounds before copying the frame.
+      const radius = Math.min(7.5, -view.z * 1.22);
+      const projection = camera.projectionMatrix.elements;
+      if (Math.abs(view.x) > radius - view.z / projection[0] ||
+          Math.abs(view.y) > radius - view.z / projection[5]) continue;
       if (!copied) {
         renderer.getDrawingBufferSize(size);
         const old = uniforms.frame.value;
@@ -107,5 +112,6 @@ export function gravityLens() {
       uniforms.phase.value = effect.age / effect.duration;
       renderer.render(plane, camera);
     }
-  };
+  }
+  return { plane, render };
 }
