@@ -1,7 +1,8 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp } from './util.js';
+import { SWORD, buildSword, swordHit, swordPose } from './sword.js';
 
-// gameplay stats for the three guns
+// Weapon slots. Keep the original firearms first for saved games.
 export const GUNS = [
   { id: 'rifle', name: 'AK RIFLE', key: '1', mag: 30, reserve: 120, dmg: 35, rate: 0.1, auto: true, reload: 2.0, spreadHip: 0.014, spreadAds: 0.0025,
     recoil: 0.012, adsFov: 52, loud: 70, hip: [0.15, -0.17, -0.5], ads: [0, -0.071, -0.26], scale: 0.85, muzzle: -0.86, ammoBox: 30 },
@@ -9,6 +10,7 @@ export const GUNS = [
     recoil: 0.02, adsFov: 60, loud: 40, hip: [0.13, -0.15, -0.36], ads: [0, -0.037, -0.3], scale: 1, muzzle: -0.16, ammoBox: 17 },
   { id: 'sniper', name: 'SNIPER', key: '3', mag: 5, reserve: 15, dmg: 140, rate: 1.25, auto: false, reload: 3.0, spreadHip: 0.05, spreadAds: 0,
     recoil: 0.05, adsFov: 13, loud: 120, hip: [0.16, -0.18, -0.48], ads: [0, -0.06, -0.22], scale: 0.9, muzzle: -0.86, scope: true, ammoBox: 5 },
+  SWORD,
 ];
 export const RANGE = 220;
 
@@ -122,13 +124,19 @@ export class Weapon {
     this.flashLight = new THREE.PointLight(0xffa850, 0, 3, 2); this.scene.add(this.flashLight);
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.group = this.root; // visibility toggle used by main
-    const builders = [buildRifle, buildGlock, buildSniper];
+    const builders = [buildRifle, buildGlock, buildSniper, () => buildSword(true)];
+    this.swordArm = new THREE.Mesh(C(.046, 1, 10, .068), MAT.sleeve);
+    this.swordArm.visible = false;
+    this.root.add(this.swordArm);
+    this.elbow = new THREE.Vector3(.27, -.4, -.12);
+    this.wrist = new THREE.Vector3();
+    this.armAxis = new THREE.Vector3(0, 1, 0);
     const tex = flashTex();
     this.guns = GUNS.map((def, i) => {
       const m = builders[i]();
       m.group.scale.setScalar(def.scale);
       const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-      flash.position.set(0, def.id === 'glock' ? 0.016 : 0, def.muzzle); flash.visible = false; m.group.add(flash);
+      flash.position.set(0, def.id === 'glock' ? 0.016 : 0, def.muzzle ?? 0); flash.visible = false; m.group.add(flash);
       m.group.visible = false; this.root.add(m.group);
       return { def, ...m, flash, mag: def.mag, reserve: def.reserve };
     });
@@ -142,6 +150,9 @@ export class Weapon {
   get scoped() { return !!this.gun.def.scope && this.ads > 0.82 && !this.switchT; }
 
   reset() {
+    this.swordArm.visible = false;
+    this.swing = 1;
+    this.muzzleT = 0;
     for (const g of this.guns) { g.mag = g.def.mag; g.reserve = g.def.reserve; }
     this.cur = 0; this.next = 0; this.switchT = 0;
     this.reloading = false; this.reloadT = 0; this.cool = 0; this.ads = 0; this.kick = 0; this.recoil = 0;
@@ -155,7 +166,9 @@ export class Weapon {
     if (i === this.cur || i < 0 || i >= this.guns.length || this.switchT) return;
     this.network?.('equip',{index:i});
     this.next = i; this.switchT = 0.0001; this.reloading = false; this.boltT = 0;
-    this.audio.switchGun();
+    this.swing = 1;
+    if (GUNS[i].melee) this.audio.blade(true);
+    else this.audio.switchGun();
   }
   cycle(dir) { this.switchTo((this.cur + dir + this.guns.length) % this.guns.length); }
 
@@ -168,6 +181,25 @@ export class Weapon {
 
   fire() {
     const cam = this.camera, P = this.player, gun = this.gun, def = gun.def;
+    if (def.melee) {
+      this.swing = 0;
+      this.cool = def.rate;
+      this.audio.blade(false);
+      if (this.network) return this.network('fire');
+      this.zombies.alert(P.pos.x, P.pos.z, def.loud);
+      const contact = swordHit(P, this.world, (o, d, max) => {
+        const z = this.zombies.rayHit(o,d,max);
+        return this.hooks.extraRay?.(o,d,z?.t ?? max) ?? z;
+      });
+      if (!contact) return;
+      const { hit, point } = contact;
+      const damage = def.dmg * (this.hooks.dmgMul?.() ?? 1);
+      const result = hit.z ? this.zombies.damage(hit.z, damage, hit.zone) : hit.apply(damage, point);
+      this.fx.emit(point, 18, 0xff4924, 4, .28, null, 9);
+      this.audio.impact(point, 'flesh');
+      this.hooks.onHit(result, hit.zone, hit.z);
+      return;
+    }
     if (!this.network) gun.mag--;
     this.shots++;
     this.cool = def.rate;
@@ -240,7 +272,7 @@ export class Weapon {
       if (this.switchT >= 0.47) { this.switchT = 0; swapLower = 0; }
     }
     const busy = !!this.switchT;
-    const wantAds = inp.adsHeld && !this.reloading && !inp.sprinting && inp.canAct && !busy;
+    const wantAds = !def.melee && inp.adsHeld && !this.reloading && !inp.sprinting && inp.canAct && !busy;
     this.ads = damp(this.ads, wantAds ? 1 : 0, def.scope ? 10 : 14, dt);
     this.sprintB = damp(this.sprintB, inp.sprinting ? 1 : 0, 9, dt);
     if (this.reloading) {
@@ -260,7 +292,7 @@ export class Weapon {
     if (pressed && this.cool < 0.35) this.queued = true;
     if (!inp.canAct || busy || this.reloading) this.queued = false;
     if ((inp.firing || this.queued) && inp.canAct && !busy) {
-      if (gun.mag > 0) {
+      if (def.melee || gun.mag > 0) {
         if (this.cool <= 0 && !this.reloading && !inp.sprinting && (def.auto ? inp.firing : this.queued)) { this.queued = false; this.fire(); }
       } else if (!this.dry && !this.reloading && pressed) { this.audio.empty(); this.dry = true; this.cool = 0.25; this.queued = false; }
     }
@@ -293,7 +325,7 @@ export class Weapon {
       else if (p >= 0.58 && p < 0.78) my -= 0.3 * (1 - (p - 0.58) / 0.2);
       gun2.magMesh.position.y = my; gun2.magMesh.visible = my > gun2.magY - 0.26;
       if (p > 0.84 && p < 0.92) pz += Math.sin((p - 0.84) / 0.08 * Math.PI) * 0.03;
-    } else if (gun2.magMesh.position) { gun2.magMesh.position.y = gun2.magY; gun2.magMesh.visible = true; }
+    } else if (gun2.magMesh) { gun2.magMesh.position.y = gun2.magY; gun2.magMesh.visible = true; }
     if (this.boltT && gun2.bolt) { // bolt action cycle
       const p = this.boltT / dd.rate;
       const k = p > 0.2 && p < 0.75 ? Math.sin((p - 0.2) / 0.55 * Math.PI) : 0;
@@ -302,6 +334,22 @@ export class Weapon {
     }
     g.position.set(px, py, pz);
     g.rotation.set(rx, ry, rz);
+    this.swordArm.visible = !!dd.melee;
+    if (dd.melee) {
+      this.swing = Math.min(1, this.swing + dt / dd.rate);
+      swordPose(g, this.swing);
+      this.wrist.set(.044, -.028, -.012).applyQuaternion(g.quaternion).add(g.position);
+      this.swordArm.position.lerpVectors(this.elbow, this.wrist, .5);
+      this.swordArm.scale.y = this.wrist.distanceTo(this.elbow);
+      this.swordArm.quaternion.setFromUnitVectors(this.armAxis, this.wrist.sub(this.elbow).normalize());
+      gun2.blade.scale.y = Math.max(.001, 1 - swapLower);
+      this.muzzleLight.position.set(g.position.x, 0, -.72).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+      this.muzzleLight.color.setHex(0xff0614);
+      this.muzzleLight.intensity = (1.8 + 2 * Math.sin(Math.PI * this.swing)) * gun2.blade.scale.y;
+    } else {
+      this.muzzleLight.color.setHex(0xffa24a);
+      if (!(this.muzzleT > 0)) this.muzzleLight.intensity = 0;
+    }
     g.visible = !this.scoped;
   }
 

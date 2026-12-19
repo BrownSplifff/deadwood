@@ -47,6 +47,14 @@ export const INDOOR = { fogFarMul: 0.75, fogNear: 2, fogColor: 0x0a0705, hemi: 0
 
 // ---------------------------------------------------------------- geometry of the layout
 export const forestEdgeR = (a) => FOREST_R + 18 * Math.sin(3 * a + 0.7) + 10 * Math.sin(7 * a + 2.1);
+const blendStart = -RING_HALF * 0.2, blendEnd = RING_HALF * 0.9;
+// Look along the treeline toward the red moon and the western desert pyramid.
+// The last trunks in the default world stand ~47 m beyond the mathematical edge.
+const startAngle = -.215, startR = forestEdgeR(startAngle) + 47 + 10;
+export const SPAWN = {
+  x: startR * Math.cos(startAngle), z: startR * Math.sin(startAngle),
+  yaw: -2.62, pitch: .025,
+};
 const angDiff = (a, b) => { let d = a - b; d = Math.atan2(Math.sin(d), Math.cos(d)); return Math.abs(d); };
 
 /** signed distance (metres) from the forest edge: negative = inside the forest */
@@ -54,7 +62,7 @@ export function edgeDist(x, z) { return Math.hypot(x, z) - forestEdgeR(Math.atan
 /** 0..1 how much this point belongs to the Hanging Woods belt */
 export function ringWeight(x, z) { return 1 - smoothstep(RING_HALF - 12, RING_HALF + 8, Math.abs(edgeDist(x, z))); }
 /** 0..1 outside the forest (the transition happens inside the belt) */
-export function outsideWeight(x, z) { return smoothstep(-RING_HALF * 0.2, RING_HALF * 0.9, edgeDist(x, z)); }
+export function outsideWeight(x, z) { return smoothstep(blendStart, blendEnd, edgeDist(x, z)); }
 function sectorMask(a, s) { return smoothstep(s.half + BLEND, s.half - BLEND, angDiff(a, s.center)); }
 /** fast path used by the height function */
 export function desertWeight(x, z) {

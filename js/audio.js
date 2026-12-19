@@ -1,4 +1,4 @@
-// Fully procedural audio (Web Audio API). No sample files.
+// Procedural effects and local dialogue clips share one Web Audio output.
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -9,10 +9,14 @@ export class GameAudio {
   }
 
   init() {
-    if (this.ctx) { this.ctx.resume(); return; }
+    if (this.ctx) { this.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
-    const ctx = (this.ctx = new C());
+    // Ask browsers with audio-session support to mix with other media.
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+    } catch { /* Audio session hints are optional. */ }
+    const ctx = (this.ctx = new C({ latencyHint: 'balanced' }));
     this.master = ctx.createGain();
     this.master.gain.value = this.vol;
     const comp = ctx.createDynamicsCompressor();
@@ -25,14 +29,104 @@ export class GameAudio {
     const rg = ctx.createGain(); rg.gain.value = 0.4;
     this.rev.connect(rg); rg.connect(this.master);
     this.startAmbience();
+    this.panicLines = [];
+    for (let i = 0; i < 6; i++) {
+      fetch(new URL('../lib/panic-' + i + '.wav', import.meta.url))
+        .then(response => response.arrayBuffer())
+        .then(bytes => ctx.decodeAudioData(bytes))
+        .then(buffer => { if (ctx === this.ctx) this.panicLines[i] = buffer; })
+        .catch(error => console.warn('Panic dialogue unavailable', error));
+    }
+  }
+
+  resetPanic() {
+    this.panicVoice?.stop();
+    this.panicVoice = null;
+    this.nextBreath = this.nextLine = 0;
+    this.lastLine = -1;
+    this.lastHealth = undefined;
+  }
+
+  reactToDanger(player, close, grabbed) {
+    if (!this.ctx || player.health <= 0) return;
+    const now = this.ctx.currentTime;
+    const hit = player.health < this.lastHealth;
+    this.lastHealth = player.health;
+    const cornered = grabbed || close >= 2 || (close && player.health < 35);
+    if (!(hit || close || grabbed || player.exhausted || player.health < 25)) return;
+    if (now >= this.nextBreath) {
+      this.nextBreath = now + (cornered || player.exhausted ? 1.3 : 3.4) + Math.random();
+      // A sharp inward breath followed by a quieter, falling exhale.
+      const level = hit || cornered ? 0.38 : 0.21;
+      for (const freq of [620, 1450]) {
+        this.noise(this.master, { type: 'bandpass', f: freq, f2: freq * 1.8,
+          q: 3, attack: 0.09, dur: 0.42, gain: level });
+        this.noise(this.master, { type: 'bandpass', f: freq * 1.4, f2: freq * 0.7,
+          q: 2, t: 0.45, attack: 0.11, dur: 0.64, gain: level * 0.46 });
+      }
+    }
+    if (now < this.nextLine || !(hit || close || grabbed)) return;
+    // Pick from urgent or startled takes, without repeating the last one.
+    const choices = (grabbed ? [2, 5] : cornered ? [1, 3, 5] : hit ? [0, 2, 4] : [0, 3, 4])
+      .filter(i => i !== this.lastLine && this.panicLines[i]);
+    if (!choices.length) return;
+    const id = choices[Math.floor(Math.random() * choices.length)];
+    const voice = this.ctx.createBufferSource();
+    voice.buffer = this.panicLines[id];
+    voice.playbackRate.value = (cornered ? 1.04 : 0.96) + Math.random() * 0.06;
+    voice.connect(this.master);
+    voice.start(now + 0.17);
+    this.panicVoice = voice;
+    this.lastLine = id;
+    this.nextLine = now + (cornered ? 8 : 14) + Math.random() * 5;
+  }
+
+  // LifeTrace's spellCast sweep, routed through the game volume control.
+  ultimate(pull, duration) {
+    if (!this.ctx) return;
+    const id = pull ? 2 : 3, t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+    osc.frequency.value = 330 + id * 55;
+    osc.frequency.exponentialRampToValueAtTime(42 + id * 7, t + 0.8);
+    gain.gain.value = 0.16;
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+    osc.connect(gain).connect(this.master);
+    osc.start();
+    osc.stop(t + 1.4);
+    if (pull && duration > .2) {
+      this.tone(this.master, { f: 46, f2: 91, dur: duration, attack: duration * .78, gain: .19 });
+      this.noise(this.master, { f: 190, f2: 1800, type: 'bandpass', loop: true, dur: duration, attack: duration * .82, gain: .19 });
+      this.tone(this.master, { f: 125, f2: 29, t: duration - .17, dur: .67, gain: .32 });
+    }
   }
 
   setVolume(v) {
     this.vol = v;
     if (this.master) this.master.gain.value = v;
   }
-  suspend() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
-  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
+  suspend() {
+    clearTimeout(this.testTimer);
+    if (this.ctx && this.ctx.state !== 'closed') this.ctx.suspend().catch(console.warn);
+  }
+  resume() {
+    clearTimeout(this.testTimer);
+    if (this.ctx && this.ctx.state !== 'closed' && !document.hidden) this.ctx.resume().catch(console.warn);
+  }
+  restartAndTest() {
+    clearTimeout(this.testTimer);
+    if (this.ctx && this.ctx.state !== 'closed') this.ctx.close().catch(console.warn);
+    // Keep the GameAudio object referenced by the world, weapons and NPCs.
+    this.ctx = this.firePanner = this.master = this.drone = this.chant = this.panicVoice = null;
+    this.chantVoices = this.horrorSources = [];
+    this.resetPanic();
+    this.init();
+    if (!this.ctx) return false;
+    this.resume();
+    this.tone(this.master, { f: 440, dur: .32, gain: .12, attack: .02 });
+    this.tone(this.master, { f: 660, dur: .4, gain: .12, attack: .02, t: .25 });
+    this.testTimer = setTimeout(() => this.suspend(), 900);
+    return true;
+  }
 
   makeNoise(sec, type) {
     const ctx = this.ctx, n = ctx.sampleRate * sec;
@@ -88,6 +182,7 @@ export class GameAudio {
     const t = ctx.currentTime + (o.t || 0), dur = o.dur ?? 0.1;
     const src = ctx.createBufferSource();
     src.buffer = o.brown ? this.brown : this.white;
+    src.loop = !!o.loop;
     const f = ctx.createBiquadFilter();
     f.type = o.type || 'lowpass';
     f.frequency.setValueAtTime(o.f || 1000, t);
@@ -147,6 +242,15 @@ export class GameAudio {
     this.noise(d, { t: 0.18, dur: 0.06, type: 'bandpass', f: 1800, q: 3, gain: 0.6 });
     this.tone(d, { t: 0.18, f: 520, f2: 260, dur: 0.06, gain: 0.2, type: 'triangle' });
   }
+  blade(ignite) {
+    if (!this.ctx) return;
+    const d = this.master;
+    this.tone(d, { type: 'triangle', f: ignite ? 55 : 235, f2: ignite ? 340 : 42, gain: .33, dur: .42, attack: .06 });
+    this.tone(d, { type: 'sawtooth', f: ignite ? 360 : 140, f2: 68, gain: .07, dur: .55, attack: .1 });
+    this.noise(d, { type: 'bandpass', f: ignite ? 300 : 2300, f2: ignite ? 1900 : 260,
+      q: 2, gain: .4, attack: .08, dur: .4, rev: .2 });
+  }
+
   switchGun() {
     if (!this.ctx) return;
     this.noise(this.master, { dur: 0.12, type: 'bandpass', f: 900, q: 1, gain: 0.25 });
@@ -509,12 +613,18 @@ export class GameAudio {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     this.pruneHorror(now);
-    if (this.horrorSources.length >= 7 && event !== 'horde' && event !== 'thunder') return;
+    if (this.horrorSources.length >= 7 && !['horde','thunder','lurker'].includes(event)) return;
     const dest = this.dest(pos);
     if (dest !== this.master) this.horrorSources.push({ dest, until: now + 9 });
     const noise = (f, f2, dur, gain, o = {}) => this.noise(dest, { f, f2, dur, gain: gain * volume, rev: 0.38, ...o });
     const tone = (f, f2, dur, gain, o = {}) => this.tone(dest, { f, f2, dur, gain: gain * volume, rev: 0.42, ...o });
     switch (event) {
+      case 'lurker':
+        dest.refDistance = 6;
+        noise(3200, 650, .09, .68, { type: 'bandpass', q: 2 });
+        tone(119 + Math.random()*35, 34, .72, .28, { type: 'triangle' });
+        noise(1450, 240, .76, .46, { t: .07, type: 'bandpass', q: 4, attack: .055 });
+        break;
       case 'thunder':
         noise(240, 36, 3.1, 1.8, { brown: true, attack: 0.13, rev: 0.85 });
         noise(2100, 155, 0.45, 0.8, { t: 0.08 }); tone(47, 24, 3.2, 0.35, { attack: 0.18 }); break;

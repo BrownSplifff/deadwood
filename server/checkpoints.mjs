@@ -12,7 +12,8 @@ export function savePlayer(p) {
 }
 export function restorePlayer(sim, p, row) {
   if (!row) return;
-  Object.assign(p, fields(row, 'ammo gun kills infection battery down fatal'));
+  Object.assign(p, fields(row, 'gun kills infection battery down fatal'));
+  p.ammo = p.ammo.map((slot, i) => row.ammo[i] ?? slot);
   p.spawn = sim.stones.nodes.find((n) => n.id === row.spawn);
   p.inv.slots = row.slots;
   p.body.pos.fromArray(row.pos);

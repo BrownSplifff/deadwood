@@ -34,7 +34,7 @@ leaves. Pausing your browser leaves your character exposed.
 - Press **Enter** for team chat. Use **Z**, **L**, **P**, **V** or **N** for enemy,
   loot, destination, danger or help markers.
 - Hold **E** within three metres for three seconds to revive a teammate. After
-  25 seconds they respawn at their waystone or camp. Six pieces of infected
+  25 seconds they respawn at their waystone or the forest–desert crossing. Six pieces of infected
   flesh cause irreversible transformation.
 - Use **E** to collect shared loot, feed an animal, mount or dismount. Use **J**
   near an animal to feed it infected flesh. Drop inventory items for teammates.
@@ -140,7 +140,7 @@ lock). Headphones are recommended: most enemies are positional sounds before you
 | Left click | Shoot (hold for automatic fire on the rifle) |
 | Right click | Aim down sights (sniper: scope) |
 | R | Reload (opens an ammo box from the inventory if your reserve is empty) |
-| 1 / 2 / 3, mouse wheel | Rifle / Glock / Sniper |
+| 1 / 2 / 3 / 4, mouse wheel | Rifle / Glock / Sniper / Ember Blade |
 | Shift | Sprint · while scoped: hold breath (steadies the scope) |
 | Space | Jump |
 | Ctrl or C (hold) | Crouch |
@@ -177,8 +177,10 @@ waves survived and survival time.
   the best rewards.
 - **Infected flesh** lets you trade your life expectancy for raw power.
 
-You start at the campfire in the middle of the forest with:
-- AK rifle 30/120, Glock 17 17/51, Sniper 5/15
+You start on sand about ten metres beyond the Hanging Woods. In the default
+world the red moon and a pyramid are ahead, with the forest on your right.
+Your starting gear includes
+- AK rifle 30/120, Glock 17 17/51, Sniper 5/15, Ember Blade
 - inventory: 1 battery, 1 ammo box, 1 canned food, 1 water bottle
 - 100 health, 100% flashlight battery
 
@@ -258,6 +260,7 @@ you are **exhausted** and cannot sprint until it recovers to 22.
   soon as it is ready (no lost shots between bolt cycles).
 - An empty magazine clicks; HUD shows `RELOAD [R]` when low and `NO AMMO` when everything is empty.
 - **Ammo boxes** add ammo to all three guns at once (use from the inventory, or R with an empty reserve).
+- **Ember Blade** uses no ammo. Select it with 4 and hold left click to slash every 0.52 seconds. Each swing hits one exposed target within 2.7 m for 175 base damage.
 - **Damage bonus:** every piece of infected flesh eaten adds +30% damage to all weapons.
 
 ---
@@ -376,7 +379,7 @@ within 6 m.
 
 ### The Butcher (outer villages)
 A sack-hooded, apron-wearing giant with a machete. Found in ~40% of outer villages more than
-450 m from spawn (skull ☠ on the map). 1000 health, walks 1.1 m/s and charges at 2.9 m/s,
+450 m from the forest centre (skull ☠ on the map). 1000 health, walks 1.1 m/s and charges at 2.9 m/s,
 **40-damage machete chops** (1.5 s swing, 2.7 m reach). He never leaves his village (he gives up
 the chase if you get far enough away). Headshots ×3. Killing him drops 2 ammo boxes, a medkit and a battery.
 
@@ -409,6 +412,13 @@ banner announces its fall. It drops: **Eye of the Pharaoh** (unique relic), **De
 permanent for the session (see §17).
 
 ---
+
+### The Lurker
+
+A sudden crack and a low breath can mean something is watching from cover.
+The silhouette appears at the edge of your vision, closer in darkness. Look
+straight at its red eyes or move too close and it disappears. It cannot hurt
+you or be hit. Each co-op player experiences their own sightings.
 
 ## 10. How enemies spawn
 
@@ -474,7 +484,7 @@ rifle 70 m, sniper 120 m):
         reserved sector
 ```
 
-- **The Deadwood** — a ~500 m forest around the spawn (forest edge ≈ 270 m from the campfire).
+- **The Deadwood** — a ~500 m forest around the campfire (forest edge ≈ 270 m from the campfire).
 - **The Hanging Woods** — a ~90 m belt surrounding the forest; you must cross it to leave.
 - **Outside the belt** the land is split into three 120° sectors: the **desert** (east) and two
   **reserved sectors** (north-west, south-west) kept for future biomes. Until those exist they use
@@ -485,7 +495,7 @@ rifle 70 m, sniper 120 m):
 ### The forest (and reserved sectors)
 - Sparse pine forest with denser patches, bushes, rocks, fallen logs, grass that follows you,
   clearings, dirt roads between villages, rivers with reeds and ponds.
-- **Spawn camp:** campfire with embers, tent, seat logs, crates; the cabin nearby (table, bed,
+- **Forest camp:** campfire with embers, tent, seat logs, crates; the cabin nearby (table, bed,
   crate, lantern) — both hold supplies.
 - **Villages:** 31 in total — 3 small ones inside the forest, the rest scattered across the outer
   sectors. Each has 3–6 boarded-up houses (some with broken roofs) around a **well stuffed with
@@ -595,7 +605,7 @@ Each biome has an **atmosphere config**, and the game blends them by where you s
 - **Lights:**
   - your flashlight;
   - the muzzle flash;
-  - the spawn campfire;
+  - the forest campfire;
   - one bonfire light, which follows the nearest camp;
   - two torch/lantern lights, which follow the nearest burning torches or lit lanterns;
   - the two moons.
@@ -703,7 +713,7 @@ and +30% weapon damage, and the infection **can never be cured** in this life.
   - Strangled by bandages
   - Sacrificed by cultists
   - Succumbed to Infection
-- **Restart** begins a new life at the campfire. Inventory, ammo, infection, waves, enemies,
+- **Restart** begins a new life at the forest–desert crossing. Inventory, ammo, infection, waves, enemies,
   collected-loot memory and the explored map are all reset.
 - **Session progression** (kept across restarts until the page is reloaded):
   - `PROGRESS.desertBossDefeated` — the Ancient Mummy stays dead (empty throne).

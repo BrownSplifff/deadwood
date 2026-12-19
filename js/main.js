@@ -22,6 +22,7 @@ import { DesertLife } from './desert-life.js';
 import { Railway } from './railway.js';
 import { Weather } from './weather.js';
 import { Suspense } from './suspense.js';
+import { Lurker } from './lurker.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -48,18 +49,24 @@ renderer.autoClear = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.35;
+import { COST, castUltimate, ultimateEffects, updateSingularities } from './ultimate.js';
 const scene = new THREE.Scene();
+import { handControls } from './hands.js';
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 2600);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 const audio = new GameAudio();
+const ultimates = ultimateEffects(scene, audio);
 audio.setVolume(settings.vol);
+import { loadModels } from './model-pack.js';
+await loadModels();
 const world = createWorld(scene);
 audio.setFire(world.firePos);
 const fx = new Particles(scene, 320);
 const weather = new Weather(scene, world, audio, fx);
 const suspense = new Suspense(audio, world, CAMP);
+const lurker = new Lurker(scene, world, audio);
 let railway;
 let desertLife;
 const player = new Player(camera, world, audio);
@@ -192,6 +199,21 @@ document.addEventListener('input', (e) => {
   if (e.target.classList.contains('set-vol')) { settings.vol = +e.target.value; audio.setVolume(settings.vol); syncSettingsUI(); saveSettings(); }
 });
 document.addEventListener('click', (e) => {
+  const test = e.target.closest('.test-audio');
+  if (test) {
+    const status = test.nextElementSibling;
+    clearTimeout(test.statusTimer);
+    if (!settings.vol) { status.textContent = 'Volume is at zero'; return; }
+    try {
+      status.textContent = audio.restartAndTest() ? 'Playing two tones' : 'Audio unavailable';
+      if (audio.ctx) test.statusTimer = setTimeout(() => {
+        status.textContent = audio.ctx.currentTime > 0.1 ? '' : 'Playback blocked';
+      }, 1000);
+    } catch (err) {
+      console.warn('Audio restart failed', err);
+      status.textContent = 'Audio unavailable';
+    }
+  }
   const q = e.target.closest('.seg button');
   if (q) { applyQuality(q.dataset.q); syncSettingsUI(); }
   if (e.target.closest('.back')) showScreen(G.mode === 'paused' ? 'pause' : 'menu');
@@ -209,12 +231,13 @@ function lockPointer() {
 function enterPlaying() {
   G.mode = 'playing';
   showScreen(null); showHud(true);
-  audio.init(); audio.resume();
+  audio.init();
   weapon.group.visible = true;
 }
 function startGame() { audio.init(); resetGame(); G.mode = 'starting'; lockPointer(); }
 function pauseGame() {
   if (G.mode !== 'playing') return;
+  hands.reset();
   G.mode = 'paused';
   G.mouseDown = false; G.adsHeld = false;
   for (const k in keys) keys[k] = false;
@@ -223,6 +246,8 @@ function pauseGame() {
 }
 function resumeGame() { audio.resume(); G.mode = 'paused'; lockPointer(); }
 function toMenu() {
+  audio.resetPanic();
+  hands.stop();
   const online = G.online;
   multiplayer.leave();
   if (online) applyQuality(settings.quality);
@@ -231,7 +256,7 @@ function toMenu() {
   resetGame();
   weapon.group.visible = false;
   showHud(false); showScreen('menu');
-  audio.resume();
+  audio.suspend();
 }
 $('btn-play').onclick = () => {
   if (campaign.hasRecord && !confirm('Start a new game? The next waystone save will replace your previous progress.')) return;
@@ -257,14 +282,29 @@ document.addEventListener('pointerlockerror', () => {
   else if (G.mode === 'paused') showScreen('pause');
 });
 addEventListener('blur', () => { if (G.mode === 'playing' && !G.noLock) pauseGame(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'playing' && !G.noLock) pauseGame(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (G.mode === 'playing' && !G.noLock) pauseGame();
+    else audio.suspend();
+  } else if (G.mode === 'playing') audio.resume();
+});
+// Browsers can interrupt playback on device changes or block async starts.
+function recoverAudio() {
+  if (G.mode === 'playing' && audio.ctx?.state !== 'running') audio.resume();
+}
+addEventListener('pointerdown', recoverAudio, true);
+addEventListener('keydown', recoverAudio, true);
 
 function resetGame() {
   skyWildlife.reset();
   G.desertVillage = undefined;
   nearSupply = null;
   railway.reset(); railway.replica=!!G.online; weather.reset(); suspense.reset();
+  lurker.reset();
   campaign.reset(); animals.reset(); G.lastDamage = -Infinity;
+  hands.stop();
+  ultimates.update(Infinity);
+  audio.resetPanic();
   player.reset(); weapon.reset(); zombies.clear(); fx.clear(); fauna.clear(); world.clearBlood();
   zombies.hpMul = 1; zombies.spdMul = 1;
   Object.assign(G, { survive: 0, kills: 0, wave: 1, wavesCleared: 0, waveState: 'prep', prepT: CFG.firstPrep, toSpawn: 0, spawnT: 0,
@@ -292,6 +332,13 @@ function resetGame() {
 }
 
 // ------------------------------------------------------------------ input
+function tryUltimate(kind) {
+  if (G.mode !== 'playing' || G.transformT || (G.online && (G.down || G.waiting))) return;
+  if (inventory.count('flesh') < COST) showPromptFlash('Ultimate requires 10 infected flesh');
+  else if (G.online) multiplayer.action(kind);
+  else ultimates.play(castUltimate(player, inventory, zombies, kind, [npcs], cultistKill));
+}
+const hands = handControls(tryUltimate, () => G.mode === 'playing' && !document.hidden, lookAround);
 addEventListener('keydown', (e) => {
   if (G.mode === 'inventory') {
     if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') { e.preventDefault(); closeInventory(); }
@@ -306,7 +353,11 @@ addEventListener('keydown', (e) => {
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
   switch (e.code) {
+    case 'KeyK': hands.toggle(); break;
+    case 'KeyQ': tryUltimate('singularity'); break;
+    case 'KeyT': tryUltimate('repulsion'); break;
     case 'KeyR':
+      if (weapon.gun.def.melee) break;
       if (G.online) { multiplayer.action('reload'); weapon.startReload(); break; }
       if (weapon.reserve === 0 && weapon.mag < weapon.gun.def.mag && inventory.remove('ammo', 1)) { weapon.addAmmoAll(); toast('Opened an ammo box'); }
       weapon.startReload(); break;
@@ -332,6 +383,7 @@ addEventListener('keydown', (e) => {
     case 'Digit1': weapon.switchTo(0); break;
     case 'Digit2': weapon.switchTo(1); break;
     case 'Digit3': weapon.switchTo(2); break;
+    case 'Digit4': weapon.switchTo(3); break;
   }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -352,12 +404,15 @@ addEventListener('mousemove', (e) => {
   if (!G.noLock && document.pointerLockElement !== canvas) return;
   const dx = e.movementX || 0, dy = e.movementY || 0;
   if (Math.abs(dx) > 300 || Math.abs(dy) > 300) return;
+  lookAround(dx, dy);
+});
+function lookAround(dx, dy) {
   const zoom = camera.fov / 72;
   const s = 0.0022 * settings.sens * (weapon.scoped ? zoom * 1.2 : 1 - weapon.ads * 0.45);
   player.yaw -= dx * s;
   player.pitch = clamp(player.pitch - dy * s, -1.5, 1.5);
   G.lookDX += dx; G.lookDY += dy;
-});
+}
 
 // ------------------------------------------------------------------ flashlight battery
 let promptFlash = '', promptFlashT = 0;
@@ -743,7 +798,7 @@ function updateAtmosphere(dt) {
     world.starMat.opacity*=1-daylight;
     bigStars.material.opacity*=1-daylight;
     world.moonMat.opacity*=1-daylight;
-    world.redMoonMat.opacity *= G.sky.red ? 1 : .12;
+    world.redMoonMat.opacity *= G.sky.red ? 1 : lerp(.85, .12, daylight);
     if(G.sky.red) world.redMoon.intensity *= 3;
     scene.fog.color.lerp(DAY_FOG,G.sky.daylight*.45*(1-G.indoor));
   }
@@ -786,6 +841,10 @@ function damagePlayer(dmg, kind = 'zombie') {
   if (player.health <= 0) { player.health = 0; die(); }
 }
 function die(cause) {
+  muzzleLight.intensity = 0;
+  lurker.reset();
+  audio.resetPanic();
+  hands.stop();
   if (cause) G.cause = cause;
   G.mode = 'dead'; G.deadT = 0; G.grabbed = null;
   if (invUI.isOpen) invUI.close();
@@ -810,6 +869,9 @@ function updateHud(dt) {
   $('b-batt').classList.toggle('low', G.battery < 20);
   setText('t-batt', String(Math.ceil(G.battery)));
   setText('t-spares', String(inventory.count('battery'))); setText('t-meds', String(inventory.count('med')));
+  const flesh = inventory.count('flesh');
+  setText('ult-charge', flesh === Infinity ? '∞ READY' : flesh >= COST ? 'READY' : flesh + '/' + COST);
+  $('ultimate').classList.toggle('ready', flesh >= COST);
   {
     const inf = G.infection;
     if (hudCache.inf !== inf) {
@@ -824,12 +886,15 @@ function updateHud(dt) {
     $('acidvig').style.opacity = G.acidFlash;
   }
 
-  setText('a-mag', String(weapon.mag)); setText('a-res', String(weapon.reserve));
+  const melee = weapon.gun.def.melee;
+  $('ammo').classList.toggle('melee', !!melee);
+  setText('a-mag', melee ? 'MELEE' : String(weapon.mag)); setText('a-res', String(weapon.reserve));
   setText('wname', weapon.gun.def.name);
   if (hudCache.slot !== weapon.cur) { hudCache.slot = weapon.cur; document.querySelectorAll('#slots span').forEach((s) => s.classList.toggle('on', +s.dataset.i === weapon.cur)); }
-  $('ammo').classList.toggle('low', weapon.mag <= Math.ceil(weapon.gun.def.mag / 6));
+  $('ammo').classList.toggle('low', !melee && weapon.mag <= Math.ceil(weapon.gun.def.mag / 6));
   let h = '';
   if (weapon.reloading) h = 'RELOADING'; else if (weapon.mag === 0 && weapon.reserve === 0) h = 'NO AMMO'; else if (weapon.mag <= Math.ceil(weapon.gun.def.mag / 6) && weapon.reserve > 0) h = 'RELOAD [R]';
+  if (melee) h = 'LMB · SLASH';
   setText('a-hint', h); $('a-hint').classList.toggle('show', !!h);
   setText('fl-state', G.battery <= 0 ? 'DEAD' : G.flashOn ? 'ON' : 'OFF');
   const wz = worms.zoneAt(player.pos.x, player.pos.z);
@@ -896,10 +961,14 @@ function extraRay(o, d, maxT) {
   const apply = best.apply;
   best.apply = (dmg, hp) => {
     const r = apply(dmg);
-    if (r.killed && r.kind === 'cultist') { G.kills++; if (Math.random() < 0.6) dropItem(Math.random() < 0.5 ? 'cloth' : 'coin', 1 + Math.floor(Math.random() * 2), hp.x, hp.z); }
+    if (r.killed && r.kind === 'cultist') cultistKill(hp);
     return r;
   };
   return best;
+}
+function cultistKill(pos) {
+  G.kills++;
+  if (Math.random() < 0.6) dropItem(Math.random() < 0.5 ? 'cloth' : 'coin', 1 + Math.floor(Math.random() * 2), pos.x, pos.z);
 }
 hanging.onPlayerHit = (dmg, kind) => damagePlayer(dmg, kind);
 hanging.onKill = (e) => { G.kills++; if (Math.random() < 0.35) dropItem('ammo', 1, e.x + 2.3 * Math.cos(e.g.rotation.y), e.z - 2.3 * Math.sin(e.g.rotation.y)); };
@@ -999,8 +1068,11 @@ function updateDesertLife(dt) {
 function useAt(i) { const s = inventory.slots[i]; if (s) useType(s.type, i); }
 function useType(type, idx) {
   const i = idx ?? inventory.indexOf(type);
+  if (type === 'flesh') {
+    if (G.infection >= 5) return confirmFatal(i);
+    return consumeFlesh();
+  }
   if(G.online) {
-    if(type==='flesh' && G.infection>=5) return confirmFatal(i);
     return multiplayer.action('use',{index:i});
   }
   if (i < 0) { toast('No ' + ITEMS[type].name); return; }
@@ -1012,9 +1084,6 @@ function useType(type, idx) {
     case 'battery': replaceBattery(); return;
     case 'canned': player.health = Math.min(PCFG.maxHealth, player.health + 10); player.stamina = Math.min(100, player.stamina + 25); audio.eat(); toast('You ate the canned food'); break;
     case 'water': player.stamina = 100; player.exhausted = false; audio.drink(); toast('Stamina restored'); break;
-    case 'flesh':
-      if (G.infection >= 5) { confirmFatal(i); return; }
-      inventory.removeAt(i, 1); eatFlesh(); return;
     default: toast("You can't use that"); return;
   }
   inventory.removeAt(i, 1);
@@ -1111,6 +1180,7 @@ function updateZombies(dt, alive) {
 }
 
 function updatePlaying(dt) {
+  hands.update(dt);
   G.survive += dt;
   const p = player.pos;
   const coach = railway.inside(p.x, p.z);
@@ -1118,7 +1188,7 @@ function updatePlaying(dt) {
   weather.update(dt, G.T, player, camera, G.weatherShelter, !!coach,
     settings.quality === 'low' ? 0 : settings.quality === 'high' ? 2 : 1, G.flashOn && G.battery > 0);
   railway.update(p.x, p.z, G.T);
-  const aiming = G.adsHeld && !weapon.reloading;
+  const aiming = G.adsHeld && !weapon.reloading && !weapon.gun.def.melee;
   const inf = G.infection;
   if (animals.fell) {
     animals.fell = false; player.vy = 2; player.onGround = false; G.shake = 1;
@@ -1166,6 +1236,7 @@ function updatePlaying(dt) {
   fauna.update(dt, G.T, player.pos.x, player.pos.y, player.pos.z, G.dark);
   campaign.stones.update(dt, G.T, player);
   if (!G.online) {
+    updateSingularities(dt, zombies, [npcs]);
     animals.update(dt, G.T, player, zombies.list);
     updateZombies(dt, true);
     updateWaves(dt);
@@ -1184,7 +1255,13 @@ function updatePlaying(dt) {
   G.desertVillage = village?.id;
   const wormShelter = G.weatherShelter || !!village;
   if (!G.online) worms.update(dt, G.T, player, true, wormShelter);
-  const threats = zombies.list.some((e) => !e.dead && e.dist < 35 && ['chase', 'attack'].includes(e.state));
+  let threats = false, close = 0;
+  for (const e of zombies.list) {
+    if (e.dead || e.dist >= 35 || (e.state !== 'chase' && e.state !== 'attack')) continue;
+    threats = true;
+    if (e.dist < 5) close++;
+  }
+  if (G.mode === 'playing' && !G.down && !G.transformT) audio.reactToDanger(player, close, G.grabbed);
   suspense.update(dt, player, weather, railway.near(p.x, p.z, 43), G.weatherShelter,
     G.mouseDown || G.survive - G.lastDamage < 5 || mummy.active || threats, threats);
   if(!G.online) { updateDesertLife(dt); updateNests(dt); }
@@ -1206,13 +1283,18 @@ function updatePlaying(dt) {
   }
   G.supplyT -= dt;
   if (!G.online && G.supplyT <= 0) { G.supplyT = CFG.supplyEvery; spawnSupplyRespawn(); }
+  ultimates.update(dt);
   fx.update(dt);
   camera.updateMatrixWorld();
   audio.setListener(camera); audio.update(dt);
+  const darkness = Math.max(G.dark, G.ringW * .9, G.flashOn ? 0 : .55);
+  lurker.update(dt, camera, darkness, scene.fog.far,
+    G.mode !== 'playing' || G.weatherShelter || G.down || weapon.scoped || G.transformT);
   updateHud(dt);
 }
 
 function updateDead(dt) {
+  ultimates.update(dt);
   G.deadT += dt;
   player.eyeH = damp(player.eyeH, 0.22, 3.5, dt);
   player.roll = damp(player.roll, 1.1, 2.2, dt);
@@ -1236,8 +1318,6 @@ function updateDead(dt) {
 }
 
 function updateMenu(dt) {
-  audio.setWeather(0, 0, false, false);
-  audio.setOutdoorAmbience(1, 0, 0);
   const a = G.T * 0.07 + 1.2, r = 11;
   camera.position.set(CAMP.x + Math.cos(a) * r, world.hgt(CAMP.x, CAMP.z) + 2.6 + Math.sin(G.T * 0.2) * 0.3, CAMP.z + Math.sin(a) * r);
   camera.lookAt(menuTarget);
@@ -1245,7 +1325,6 @@ function updateMenu(dt) {
   world.update(dt, G.T, camera.position.x, camera.position.y, camera.position.z, 0);
   fauna.update(dt, G.T, camera.position.x, camera.position.y, camera.position.z, 0);
   camera.updateMatrixWorld();
-  audio.setListener(camera); audio.update(dt);
 }
 
 function frame() {
@@ -1262,6 +1341,7 @@ function frame() {
   skyWildlife.update(G.mode === 'menu' ? G.T : G.survive, camera.position, G.online ? G.skyDeaths : undefined);
   renderer.clear();
   renderer.render(scene, camera);
+  ultimates.render(renderer, camera);
   if (G.mode !== 'menu' && weapon.group.visible) weapon.render(renderer);
 }
 
@@ -1272,7 +1352,12 @@ const invUI = new InventoryUI(inventory, $('inventory'), {
   extraInfo: (s) => (s.type === 'flesh' ? `<p class="warn">Infection: ${G.infection} / 6${G.infection >= 5 ? ' — the next piece is FATAL' : ''}</p>` : ''),
 });
 $('inv-close').onclick = () => closeInventory();
-$('inv-yes').onclick = () => { $('inv-confirm').classList.add('hidden'); const i = +$('inv-confirm').dataset.i; if(G.online) return multiplayer.action('use',{index:i}); if (inventory.slots[i] && inventory.slots[i].type === 'flesh') { inventory.removeAt(i, 1); eatFlesh(); } };
+function consumeFlesh() {
+  if (G.online) return multiplayer.action('eatFlesh');
+  eatFlesh();
+}
+$('inv-flesh').onclick = () => useType('flesh');
+$('inv-yes').onclick = () => { $('inv-confirm').classList.add('hidden'); consumeFlesh(); };
 $('inv-no').onclick = () => $('inv-confirm').classList.add('hidden');
 function confirmFatal(i) { $('inv-confirm').dataset.i = i; $('inv-confirm').classList.remove('hidden'); }
 
@@ -1305,7 +1390,7 @@ world.invalidateChunkData();
 desertLife = new DesertLife(scene, world, DESERT_PLAN, campaign.stones.nodes);
 applyQuality(settings.quality);
 $('btn-continue').onclick = () => campaign.continue();
-multiplayer = setupMultiplayer({scene,G,world,player,startGame,showScreen,toMenu,keys,weapon,inventory,
+multiplayer = setupMultiplayer({scene,ultimates,G,world,player,startGame,showScreen,toMenu,keys,weapon,inventory,
   zombies,animals,mummy,railway,hanging,npcs,dogs,worms,supplies,addSupply,weather,campaign,applyQuality,settings,toast,SEED});
 campaign.refresh();
 resetGame();

@@ -124,15 +124,26 @@ try {
       window.omitInputs = true;
       window.inputs = 0;
     });
+  const startX = await a.evaluate(() => __dw.player.pos.x);
   await a.keyboard.down('w');
-  await a.waitForFunction(() => __dw.player.pos.x > 10.2);
+  await a.waitForFunction(x => __dw.player.pos.x > x + 1.2, startX);
   await a.keyboard.up('w');
-  await b.waitForFunction(() => __dw.scene.getObjectByName('Teammate Ada')?.position.x > 10);
+  await b.waitForFunction(x => __dw.scene.getObjectByName('Teammate Ada')?.position.x > x + 1, startX);
   await a.waitForFunction(() => __dw.scene.getObjectByName('Teammate Bea')?.visible);
   await b.evaluate(() => {
     __dw.player.yaw = 1.2;
   });
-  await a.waitForFunction(() => __dw.scene.getObjectByName('Teammate Bea').rotation.y > 1);
+  // The shortest turn from the desert spawn crosses -π, so compare directions.
+  await a.waitForFunction(() => Math.cos(__dw.scene.getObjectByName('Teammate Bea').rotation.y - 1.2) > .99);
+  await a.keyboard.press('4');
+  await a.waitForFunction(() => __dw.weapon.cur === 3 && !__dw.weapon.switchT);
+  await b.waitForFunction(() => __dw.scene.getObjectByName('Teammate Ada').getObjectByName('EMBER BLADE').visible);
+  await a.mouse.down();
+  await b.waitForFunction(() => __dw.scene.getObjectByName('Teammate Ada').getObjectByName('EMBER BLADE').rotation.y > .4);
+  await a.mouse.up();
+  await a.keyboard.press('1');
+  await b.waitForFunction(() => !__dw.scene.getObjectByName('Teammate Ada').getObjectByName('EMBER BLADE').visible);
+  console.log('Melee equip, swing and switch OK');
   if (full) {
     await Promise.all(pages.map((p) => p.waitForFunction(() => __dw.G.sky && __dw.campaign.seed === 712)));
     await a.keyboard.press('Enter');
@@ -141,7 +152,7 @@ try {
     await b.waitForFunction(() => document.querySelector('#team-log').textContent.includes('meet here'));
     await a.evaluate(() => __dw.invUI.h.drop(0, true));
     await b.waitForFunction(() =>
-      __dw.supplies.some((s) => s.type === 'battery' && Math.hypot(s.x - 10, s.z - 13) < 3),
+      __dw.supplies.some((s) => s.type === 'battery' && Math.hypot(s.x - __dw.player.pos.x, s.z - __dw.player.pos.z) < 6),
     );
     await a.waitForFunction(() => __dw.inventory.count('battery') === 0);
     await a.waitForFunction(() => window.inputs >= 7);

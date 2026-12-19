@@ -23,7 +23,7 @@ export class Inventory {
   clear() { this.slots.fill(null); this.changed(); }
   changed() { if (this.onChange) this.onChange(); }
   count(type) {
-    if (type === 'grain') return Infinity;
+    if (type === 'grain' || type === 'flesh') return Infinity;
     return this.slots.reduce((n, s) => n + (s && s.type === type ? s.n : 0), 0);
   }
   /** add n items; returns how many did NOT fit */
@@ -46,7 +46,7 @@ export class Inventory {
     this.changed(); return k;
   }
   remove(type, n = 1) {
-    if (type === 'grain') return n;
+    if (type === 'grain' || type === 'flesh') return n;
     let done = 0;
     for (let i = this.size - 1; i >= 0 && done < n; i--) if (this.slots[i] && this.slots[i].type === type) done += this.removeAt(i, n - done);
     return done;

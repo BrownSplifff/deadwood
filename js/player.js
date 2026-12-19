@@ -1,5 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, damp } from './util.js';
+import { SPAWN } from './biomes.js';
 
 export const PCFG = {
   walk: 4.2, sprint: 7.4, crouch: 2.0, ads: 2.6,
@@ -21,10 +22,10 @@ export class Player {
     this.reset();
   }
   reset() {
-    this.pos = new THREE.Vector3(CAMP_START.x, 0, CAMP_START.z);
+    this.pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
     this.pos.y = this.world.hgt(this.pos.x, this.pos.z);
     this.vx = 0; this.vz = 0; this.vy = 0;
-    this.yaw = -0.9; this.pitch = 0;
+    this.yaw = SPAWN.yaw; this.pitch = SPAWN.pitch;
     this.eyeH = PCFG.eyeStand;
     this.sitting = false; this.crouching = false; this.sprinting = false;
     this.onGround = true; this.hspeed = 0;
@@ -131,5 +132,3 @@ export class Player {
     cam.position.z += -Math.sin(this.yaw) * this.bobX;
   }
 }
-
-export const CAMP_START = { x: 9, z: 14 };

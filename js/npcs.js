@@ -1,3 +1,4 @@
+import { moveForce } from './ultimate.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, pick, mergeGeos, rayCapsuleT, raySphereT } from './util.js';
 
@@ -204,6 +205,12 @@ export class NPCs {
     return { t: best.t, zone: best.zone, apply: (dmg) => this.damage(best.rec, best.who, best.kind, best.zone === 'head' && best.kind === 'cultist' ? 1e6 : dmg) };
   }
 
+  alertCamp(rec, who) {
+    if (this.hostile.has(rec.cp.id)) return;
+    this.hostile.add(rec.cp.id);
+    this.audio.cultistShout(_a.set(who.x, this.world.hgt(who.x, who.z) + 1.2, who.z));
+  }
+
   damage(rec, who, kind, dmg) {
     if (who.dead) return { killed: false };
     who.hp -= dmg;
@@ -211,10 +218,10 @@ export class NPCs {
     this.fx.emit(_a, 8, 0x7a0c0c, 2.5, 0.5, null, 8);
     if (kind === 'cultist' || kind === 'camel') {
       // any violence in the camp turns the cultists against the player
-      if (!this.hostile.has(rec.cp.id)) { this.hostile.add(rec.cp.id); this.audio.cultistShout(_a); }
+      this.alertCamp(rec, who);
     }
     if (who.hp <= 0) {
-      who.dead = true; who.deadT = 0; this.killed.add(who.id);
+      who.dead = true; who.deadT = 0; who.force = null; this.killed.add(who.id);
       if (kind === 'camel') this.audio.camel(_a, true); else this.audio.zHurt(_a);
       return { killed: true, kind };
     }
@@ -255,6 +262,16 @@ export class NPCs {
       P.root.position.set(c.x, W.hgt(c.x, c.z) + 0.15 * k, c.z);
       P.dagger.visible = false;
       this.lod(P, d);
+      return;
+    }
+    if (c.force) {
+      const { onKill } = c.force;
+      const damage = moveForce(W, c, dt, .35);
+      P.root.position.set(c.x, c.y, c.z);
+      P.dagger.visible = false;
+      c.animation = 'flung';
+      if (this.lod(P, d)) this.pose(c, c.animation, dt, t);
+      if (damage && this.damage(rec, c, 'cultist', damage).killed) onKill?.(c);
       return;
     }
     let pose = step, speed = 0, faceYaw = c.yaw;
@@ -336,6 +353,7 @@ export class NPCs {
     const target = { y: 0, skirt: 1, torso: 0, aL: 0, aR: 0, zL: 0.1, zR: -0.1, head: 0 };
     const chant = Math.sin(t * 2.2) * 0.1;
     switch (pose) {
+      case 'flung': target.torso = -.32; target.head = -.25; target.zL = 1.15; target.zR = -1.15; break;
       case 'raise': target.aL = -2.85 + chant; target.aR = -2.85 - chant; target.zL = 0.35; target.zR = -0.35; target.head = -0.35; break;
       case 'bow': target.torso = 0.85 + Math.sin(t * 1.5) * 0.1; target.aL = target.aR = -0.5; target.head = 0.3; break;
       case 'pray': target.y = -0.5; target.skirt = 0.6; target.torso = 0.25 + Math.sin(t * 1.8) * 0.05; target.aL = -1.25; target.aR = -1.25; target.zL = -0.35; target.zR = 0.35; target.head = 0.35; break;

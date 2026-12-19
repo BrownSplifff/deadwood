@@ -7,12 +7,14 @@ import { hitFlight } from '../js/sky-wildlife.js';
 import { Waystones, safeBeside } from '../js/waystones.js';
 import { Railway } from '../js/railway.js';
 import { DesertLife } from '../js/desert-life.js';
+import { castUltimate, updateSingularities } from '../js/ultimate.js';
 import { Zombies } from '../js/zombies.js';
 import { Animals, SPECIES, stats, FEED_TRUST } from '../js/animals.js';
 import { NPCs } from '../js/npcs.js';
 import { Mummy } from '../js/mummy.js';
 import { Inventory } from '../js/inventory.js';
 import { GUNS, RANGE } from '../js/weapon.js';
+import { swordHit } from '../js/sword.js';
 import { raySphereT } from '../js/util.js';
 import { chunk, nearby, climate } from '../js/regions.js';
 
@@ -211,7 +213,15 @@ export class Simulation {
     const { body, inv } = p,
       pos = body.pos;
     const valid = (i) => Number.isInteger(i) && i >= 0 && i < inv.size;
-    if (kind === 'pickup') {
+    if (kind === 'singularity' || kind === 'repulsion') {
+      if (p.cast && this.time < p.cast.start + p.cast.duration) return;
+      const camps = this.encounters.active.filter(g => g.kind === 'camp').map(g => g.system);
+      const cast = castUltimate(body, inv, this.zombies, kind, camps, c => {
+        p.kills++;
+        if (Math.random() < 0.6) this.drop(Math.random() < 0.5 ? 'cloth' : 'coin', c, 1 + Math.floor(Math.random() * 2));
+      });
+      if (cast) p.cast = { ...cast, start: this.time };
+    } else if (kind === 'pickup') {
       const item = this.loot.get(id);
       if (!item || distance(item, pos) > 2.6 || Math.abs(item.y - pos.y) > 2.3) return;
       if (item.id.startsWith('rail:') && this.rail.inside(pos.x, pos.z) !== this.rail.inside(item.x, item.z))
@@ -222,7 +232,9 @@ export class Simulation {
       const type = inv.slots[index].type;
       this.drop(type, pos, inv.removeAt(index, all === true ? inv.slots[index].n : 1));
     } else if (kind === 'move' && valid(index) && valid(to)) inv.move(index, to);
-    else if (kind === 'use' && valid(index) && inv.slots[index]) {
+    else if (kind === 'eatFlesh' || (kind === 'use' && valid(index) && inv.slots[index]?.type === 'flesh')) {
+      if (++p.infection >= 6) this.hurt(p, 100, true);
+    } else if (kind === 'use' && valid(index) && inv.slots[index]) {
       const { type } = inv.slots[index];
       if (type === 'med' && body.health < 100) body.health = Math.min(100, body.health + 50);
       else if (type === 'canned') {
@@ -231,9 +243,7 @@ export class Simulation {
       } else if (type === 'water') body.stamina = 100;
       else if (type === 'ammo') this.refill(p);
       else if (type === 'battery' && p.battery < 100) p.battery = 100;
-      else if (type === 'flesh') {
-        if (++p.infection >= 6) this.hurt(p, 100, true);
-      } else return;
+      else return;
       inv.removeAt(index);
     } else if (
       kind === 'equip' &&
@@ -375,11 +385,17 @@ export class Simulation {
     const b = p.body,
       g = GUNS[p.gun],
       a = p.ammo[p.gun];
-    if (p.cool > this.time + 0.00001 || p.reload || !a.mag || b.sprinting || this.time - p.inputAt > 0.5)
+    if (p.cool > this.time + 0.00001 || p.reload || (!g.melee && !a.mag) || b.sprinting || this.time - p.inputAt > 0.5)
       return;
     p.cool = this.time + g.rate;
-    a.mag--;
     p.shots++;
+    if (g.melee) {
+      this.zombies.alert(b.pos.x, b.pos.z, g.loud);
+      const contact = swordHit(b, this.world, (o,d,max) => this.traceHit(p,o,d,max));
+      if (contact) this.applyHit(p, contact.hit, g.dmg);
+      return;
+    }
+    a.mag--;
     const o = b.pos.clone();
     o.y += b.eyeH;
     const spread = (p.ads ? g.spreadAds : g.spreadHip) + Math.min(1, b.hspeed / 8) * 0.012;
@@ -399,6 +415,11 @@ export class Simulation {
       if (kind === 'worm') system.noise(o.x, o.z, g.loud / 4.5);
       if (kind === 'dog') system.alert(o.x, o.z, g.loud);
     }
+    const hit = this.traceHit(p, o, d, max);
+    this.applyHit(p, hitFlight(o,d,hit?.t ?? max,this.time,this.world,this.skyDeaths) ?? hit, g.dmg);
+  }
+
+  traceHit(p, o, d, max) {
     let hit = this.zombies.rayHit(o, d, max);
     for (const system of [this.mummy, this.animals, ...this.encounters.active.map((g) => g.system)]) {
       const target = system.rayHit(o, d, hit?.t ?? max);
@@ -418,9 +439,12 @@ export class Simulation {
               },
             };
         }
-    hit = hitFlight(o,d,hit?.t ?? max,this.time,this.world,this.skyDeaths) ?? hit;
+    return hit;
+  }
+
+  applyHit(p, hit, baseDamage) {
     if (!hit) return;
-    const damage = g.dmg * (1 + 0.3 * p.infection);
+    const damage = baseDamage * (1 + 0.3 * p.infection);
     const result = hit.z ? this.zombies.damage(hit.z, damage, hit.zone) : hit.apply(damage);
     if (result?.killed) p.kills++;
     this.send('hit', { killed: !!result?.killed, zone: hit.zone }, p.id);
@@ -475,7 +499,7 @@ export class Simulation {
     b.update(dt, p.keys, {
       mount,
       canMove: !p.grabbed,
-      aiming: p.ads,
+      aiming: p.ads && !GUNS[p.gun].melee,
       scoped: p.ads && !!GUNS[p.gun].scope && !p.reload,
       drainMul: 1 + 0.35 * p.infection,
       passiveDrain: INFECTION_STAMINA.drain[p.infection] ?? 0,
@@ -505,6 +529,8 @@ export class Simulation {
   enemies(dt, alive) {
     const z = this.zombies,
       w = this.world;
+    if (z.singularities?.length)
+      updateSingularities(dt, z, this.encounters.active.filter(g => g.kind === 'camp').map(g => g.system));
     this.encounters.update(dt, alive, limit);
     const active = (e) => alive.some((p) => nearby(p.body.pos, e, radius));
     let count = z.list.filter((e) => !e.dead && active(e)).length;
@@ -647,6 +673,7 @@ export class Simulation {
           ...pick(b.pos, 'x y z'),
           ...pick(b, 'yaw vx vz vy health sprinting onGround crouching'),
           ...pick(q, 'gun shots down'),
+          cast: q.cast && this.time < q.cast.start + q.cast.duration ? q.cast : undefined,
         });
     }
     for (const e of this.zombies.list)

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { DESERT_PLAN } from '../js/world.js';
+import { SPAWN, biomeWeights } from '../js/biomes.js';
 import { nearby, climate } from '../js/regions.js';
 globalThis.document = { createElement: () => createCanvas(1, 1) };
 const { Simulation } = await import('../server/simulation.mjs');
@@ -17,6 +18,24 @@ const a = sim.players.get('a'),
 const act = (p, kind, data = {}) => sim.receive({ id: p.id, type: 'action', data: { kind, ...data } });
 const input = (p, mask) =>
   sim.receive({ id: p.id, type: 'input', data: { seq: p.seq + 1, yaw: 0, pitch: 0, mask } });
+
+test('new players start on sand about ten metres from the trees with four clear slots', () => {
+  const weights = biomeWeights(SPAWN.x, SPAWN.z);
+  assert.equal(weights.desert, 1);
+  assert.equal(weights.hanging, 0);
+  const chunk = sim.world.getChunkData(23,19);
+  const trees = [...chunk.trees, ...chunk.deadTrees];
+  const distance = Math.min(...trees.map(t => Math.hypot(t.x-SPAWN.x, t.z-SPAWN.z) - (t.radius ?? .38*t.s)));
+  assert.ok(Math.abs(distance - 10) < 1, 'distance to the nearest trunk: ' + distance);
+  assert.equal(a.body.yaw, SPAWN.yaw);
+  assert.equal(a.body.pos.x, SPAWN.x);
+  assert.equal(a.body.pos.z, SPAWN.z);
+  for (let i = 0; i < 4; i++) {
+    const x = SPAWN.x - 1.3 * i, z = SPAWN.z + i;
+    assert.ok(sim.world.hgt(x,z) > 0);
+    assert.equal(sim.world.blocked(x,z,.7), false);
+  }
+});
 
 test('regenerated chunk collision shapes and seed weather are stable', () => {
   const shape = () =>
@@ -70,6 +89,43 @@ test('server enforces cooldown, ammo, damage, shared kill and one drop', () => {
   a.cool = 0;
   act(a, 'fire');
   assert.equal(a.shots, 1);
+});
+
+test('Ember Blade hits across its arc, respects range, cover and cooldown, and uses no ammo', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  game.receive({ type: 'enter', id: 'blade', name: 'Blade', slot: 0 });
+  const p = game.players.get('blade');
+  const { x, y, z } = p.body.pos;
+  const target = (dx, dz) => {
+    const e = game.zombies.spawn('walker', x + dx, z + dz);
+    e.y = e.parts.root.position.y = y;
+    e.parts.root.rotation.y = 0;
+    return e;
+  };
+  const near = target(.86, -1.7), far = target(0, -4), behind = target(0, 1);
+  const ammo = JSON.stringify(p.ammo);
+  game.action(p, { kind: 'equip', index: 3 });
+  const swing = () => {
+    game.receive({ type: 'input', id: p.id, data: { seq: p.seq + 1, mask: 0, yaw: 0, pitch: 0 } });
+    game.action(p, { kind: 'fire' });
+  };
+  game.time += .5;
+  const ray = game.world.rayHit;
+  game.world.rayHit = () => .5;
+  swing();
+  assert.equal(near.hp, 100);
+  game.world.rayHit = ray;
+  swing();
+  assert.equal(p.shots, 1);
+  game.time += .53;
+  swing();
+  assert.equal(near.dead, true);
+  assert.equal(far.hp, 100);
+  assert.equal(behind.hp, 100);
+  assert.equal(p.kills, 1);
+  game.action(p, { kind: 'reload' });
+  assert.equal(p.reload, 0);
+  assert.equal(JSON.stringify(p.ammo), ammo);
 });
 
 test('horse trust and exclusive ownership', () => {
@@ -127,6 +183,32 @@ test('simultaneous desert camp, railway, pyramid and worm region', () => {
   assert.ok(messages.some((m) => m.data.entities?.some((e) => e.kind === 'worm')));
   assert.ok(messages.some((m) => m.data.entities?.some((e) => e.kind === 'boss')));
 });
+for (const kind of ['singularity', 'repulsion']) {
+  test(kind + ' interrupts, moves and kills desert spellcasters in the active server camp', () => {
+    const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+    game.receive({ type: 'enter', id: 'caster', name: 'Caster', slot: 0 });
+    const caster = game.players.get('caster');
+    const cp = DESERT_PLAN.camps[0];
+    const z = cp.z + (kind === 'singularity' ? 8 : 0);
+    caster.body.pos.set(cp.x, game.world.hgt(cp.x, z), z);
+    game.step(.05);
+    caster.body.yaw = 0;
+    const npcs = game.encounters.groups.get(cp.id).system;
+    const { cultists } = npcs.camps.get(cp.id);
+    const distance = c => Math.hypot(c.x - cp.x, c.z - cp.z);
+    const before = cultists.map(distance);
+    cultists[0].spellAt = game.time + .1;
+    game.receive({ id: caster.id, type: 'action', data: { kind } });
+    assert.ok(npcs.hostile.has(cp.id));
+    assert.equal(cultists[0].spellAt, undefined);
+    for (let i = 0; i < 90; i++) game.step(.05);
+    assert.ok(cultists.some((c,i) => kind === 'singularity' ? distance(c) < before[i] - 1 : distance(c) > before[i] + 1));
+    assert.ok(cultists.every(c => c.dead && npcs.killed.has(c.id)));
+    assert.equal(npcs.spells.length, 0);
+    assert.equal(caster.kills, cultists.length);
+  });
+}
+
 test('SQLite checkpoint restores world and inventory only to the matching identity', async () => {
   const { snapshot, restore, openStore } = await import('../server/checkpoints.mjs');
   const { mkdtemp, rm } = await import('node:fs/promises');

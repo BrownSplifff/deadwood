@@ -31,8 +31,9 @@ export function isValidSave(s, seed, items, species, guns) {
     Number.isFinite(s.player.yaw) && num(s.player.pitch, -2, 2) && s.state && num(s.state.wave, 1, 1e9) &&
     num(s.state.infection, 0, 5) && num(s.state.battery, 0, 100) && ['active', 'prep'].includes(s.state.waveState) &&
     s.slots?.length === 12 && list(s.slots, (v) => v === null || (v && Object.hasOwn(items, v.type) && Number.isInteger(v.n) && num(v.n, 1, items[v.type].stack))) &&
-    s.ammo?.length === guns.length && list(s.ammo, (a) => a && num(a.mag, 0, 100) && num(a.reserve, 0, 1e12)) &&
-    Number.isInteger(s.weapon) && num(s.weapon, 0, guns.length - 1) && s.progress &&
+    (s.ammo?.length === guns.length || (s.ammo?.length === 3 && guns[3]?.def.melee)) &&
+    list(s.ammo, (a) => a && num(a.mag, 0, 100) && num(a.reserve, 0, 1e12)) &&
+    Number.isInteger(s.weapon) && num(s.weapon, 0, s.ammo.length - 1) && s.progress &&
     ['taken', 'nests', 'cultists', 'hostile', 'hanging', 'villages', 'worms', 'stones', 'explored'].every((k) => ids(s[k])) &&
     (s.wormPopulation === undefined || (s.wormPopulation && typeof s.wormPopulation === 'object' &&
       !Array.isArray(s.wormPopulation) && Object.values(s.wormPopulation).every((hp) => num(hp, 0, 100000)))) &&

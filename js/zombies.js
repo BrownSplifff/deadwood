@@ -1,3 +1,5 @@
+import { models } from './model-pack.js';
+import { advanceForce } from './ultimate.js';
 import { TWISTED, poseTwisted } from './twisted.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, pick, part, mergeGeos, bakeGroup, rayCapsuleT, raySphereT } from './util.js';
@@ -96,29 +98,34 @@ function mesh(g, m, shadow) {
 /** Build an articulated humanoid. type: walker|runner|sprinter|brute|civil */
 const TWISTED_EYE = new THREE.SphereGeometry(0.026, 5, 4);
 const TWISTED_EYE_MAT = new THREE.MeshBasicMaterial({ color: 0xd5d6a4 });
+const packMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
 export function buildModel(type, shadow, desert = false) {
   if (!GEO) buildGeos();
   const brute = type === 'brute', civil = type === 'civil', giant = type === 'giant';
+  const rig = brute ? models.zombie_brute : type === 'walker' ? models.zombie_walker :
+    (type === 'runner' || type === 'sprinter') ? models.zombie_feral : null;
   const skin = mat(type === 'twisted' ? 0x454540 : brute ? 0x8c8a7a : giant ? pick([0x9a9a8c, 0x8a8c80, 0xa49e90]) : civil ? pick(PALE) : desert ? pick(DSKIN) : pick(SKIN));
   const shirt = mat(brute ? 0x3a3530 : desert ? pick(DCLOTH) : pick(SHIRT)), pants = mat(brute ? 0x2a2620 : desert ? pick(DCLOTH) : pick(PANTS));
   const root = new THREE.Group();
   const model = new THREE.Group();
   root.add(model);
   const hips = new THREE.Group(); hips.position.y = 0.96; model.add(hips);
-  hips.add(mesh(GEO.pelvis, pants, shadow));
+  if (!rig) hips.add(mesh(GEO.pelvis, pants, shadow));
   const torso = new THREE.Group(); torso.position.y = 0.08; hips.add(torso);
-  const tm = mesh(GEO.torso, shirt, shadow); torso.add(tm);
-  if (brute) {
+  const tm = rig ? mesh(rig.Torso, packMaterial, shadow) : mesh(GEO.torso, shirt, shadow);
+  torso.add(tm);
+  if (!rig && brute) {
     tm.scale.set(1.55, 1.08, 1.7);
     torso.add(mesh(GEO.belly, skin, shadow));
     torso.add(mesh(GEO.apron, mat(0x8f8676), shadow));
-  } else {
+  } else if (!rig) {
     if (Math.random() < 0.3) hips.add(mesh(GEO.coat, shirt, shadow));
     if (type === 'twisted' || Math.random() < 0.4) torso.add(mesh(GEO.patch, mat(0x5a0d0d), false));
   }
   const headP = new THREE.Group(); headP.position.y = brute ? 0.62 : 0.6; torso.add(headP);
-  if (brute) headP.add(mesh(GEO.sack, mat(0x7a6a4a), shadow));
+  if (rig) headP.add(mesh(rig.Head, packMaterial, shadow));
+  else if (brute) headP.add(mesh(GEO.sack, mat(0x7a6a4a), shadow));
   else {
     headP.add(mesh(GEO.head, skin, shadow));
     if (type === 'twisted') for (const x of [-0.065, 0.065]) {
@@ -131,19 +138,25 @@ export function buildModel(type, shadow, desert = false) {
     else if (r < 0.6) headP.add(mesh(GEO.hat, mat(pick(SHIRT)), false));
   }
   const limbS = brute ? 1.6 : 1;
+  const limb = (name, side, fallback, material, width) => {
+    if (rig) return mesh(rig[name + (side < 0 ? '_L' : '_R')], packMaterial, shadow);
+    const segment = mesh(fallback, material, shadow);
+    segment.scale.set(width, 1, width);
+    return segment;
+  };
   const mkArm = (side) => {
     const sh = new THREE.Group(); sh.position.set(side * (brute ? 0.4 : 0.285), 0.5, 0); torso.add(sh);
-    const ua = mesh(GEO.upperArm, shirt, shadow); ua.scale.set(limbS, 1, limbS); sh.add(ua);
+    sh.add(limb('Arm', side, GEO.upperArm, shirt, limbS));
     const el = new THREE.Group(); el.position.y = -0.32; sh.add(el);
-    const fa = mesh(GEO.foreArm, skin, shadow); fa.scale.set(limbS, 1, limbS); el.add(fa);
+    el.add(limb('Forearm', side, GEO.foreArm, skin, limbS));
     const stump = mesh(GEO.stump, mat(0xffffff), false); stump.position.y = -0.32; stump.visible = false; sh.add(stump);
     return { sh, el, stump };
   };
   const mkLeg = (side) => {
     const hp = new THREE.Group(); hp.position.set(side * (brute ? 0.15 : 0.105), -0.05, 0); hips.add(hp);
-    const th = mesh(GEO.thigh, pants, shadow); th.scale.set(limbS * 0.95, 1, limbS * 0.95); hp.add(th);
+    hp.add(limb('Thigh', side, GEO.thigh, pants, limbS * 0.95));
     const kn = new THREE.Group(); kn.position.y = -0.47; hp.add(kn);
-    const sm = mesh(GEO.shin, pants, shadow); sm.scale.set(limbS * 0.9, 1, limbS * 0.9); kn.add(sm);
+    kn.add(limb('Shin', side, GEO.shin, pants, limbS * 0.9));
     const stump = mesh(GEO.stump, mat(0xffffff), false); stump.position.y = -0.47; stump.scale.set(1.6, 1, 1.6); stump.visible = false; hp.add(stump);
     return { hp, kn, stump };
   };
@@ -273,7 +286,11 @@ export class Zombies {
   }
 
   remove(e) { this.scene.remove(e.parts.root); const i = this.list.indexOf(e); if (i >= 0) this.list.splice(i, 1); }
-  clear() { for (const z of this.list) this.scene.remove(z.parts.root); this.list.length = 0; }
+  clear() {
+    for (const z of this.list) this.scene.remove(z.parts.root);
+    this.list.length = 0;
+    this.singularities = [];
+  }
 
   /** a loud noise: zombies within radius come to investigate (closer ones charge) */
   alert(x, z, radius, loud = true) {
@@ -447,6 +464,7 @@ export class Zombies {
         if (e.riseT > 1.6) { e.state = 'chase'; e.parts.model.position.set(0, 0, 0); }
         continue;
       }
+      if (e.force) { advanceForce(this, e, dt); continue; }
       e.aiT -= dt;
       if (e.aiT <= 0) { e.aiT = 0.22 + Math.random() * 0.12; this.think(e, ctx, d); }
       this.move(e, dt, ctx, d);

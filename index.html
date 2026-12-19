@@ -35,11 +35,14 @@
   <div id="area"></div>
   <div id="bossbar"><span id="bossname">THE BUTCHER</span><div class="track"><div id="b-boss" class="fill hp"></div></div></div>
   <canvas id="minimap"></canvas>
+  <canvas id="hand-trace" width="320" height="240" hidden></canvas>
   <div id="maphint">[M] MAP</div>
   <div id="prepbar"></div>
   <div id="crosshair"><i></i><i></i><i></i><i></i><div id="hitmarker"></div></div>
   <div id="prompt"></div>
   <div id="bars">
+    <div id="hand-status">[K] ENABLE HAND CAMERA</div>
+    <div id="ultimate">FLESH <b id="ult-charge">0/10</b> &nbsp; [Q] SINGULARITY &nbsp; [T] ALMIGHTY PUSH</div>
     <div class="bar"><span class="blbl">HEALTH</span><div class="track"><div id="b-health" class="fill hp"></div></div><b id="t-health">100</b></div>
     <div class="bar"><span class="blbl">STAMINA</span><div class="track"><div id="b-stam" class="fill st"></div></div></div>
     <div class="bar"><span class="blbl">BATTERY</span><div class="track"><div id="b-batt" class="fill bt"></div></div><b id="t-batt">100</b></div>
@@ -105,7 +108,7 @@
       <tr><td>Mouse</td><td>Look / aim</td></tr>
       <tr><td>Left click</td><td>Shoot (hold for auto fire)</td></tr>
       <tr><td>Right click</td><td>Aim down sights / scope</td></tr>
-      <tr><td>1 2 3 / Wheel</td><td>Rifle, Glock, Sniper</td></tr>
+      <tr><td>1 2 3 4 / Wheel</td><td>Rifle, Glock, Sniper, Ember Blade</td></tr>
       <tr><td>R</td><td>Reload</td></tr>
       <tr><td>Shift</td><td>Sprint / gallop while mounted</td></tr>
       <tr><td>Space</td><td>Jump on foot or on horseback</td></tr>
@@ -160,6 +163,7 @@
   <div class="inv-panel">
     <div class="inv-head"><h2>INVENTORY</h2><span>Grain ∞</span><button id="inv-close">Close [Tab]</button></div>
     <div class="inv-body"><div class="inv-grid"></div><div class="inv-info"></div></div>
+    <button id="inv-flesh">Eat infected flesh (∞) · +1 infection</button>
     <div class="inv-menu hidden"></div>
     <div id="inv-confirm" class="hidden"><p><b>WARNING</b><br>A sixth piece of infected flesh will complete the infection.<br>You will turn. This cannot be undone.</p><div><button id="inv-yes">Eat it anyway</button><button id="inv-no">Put it away</button></div></div>
   </div>
@@ -168,6 +172,7 @@
 <template id="tpl-settings">
   <label class="set"><span>Mouse sensitivity</span><input type="range" class="set-sens" min="0.2" max="3" step="0.05"><output></output></label>
   <label class="set"><span>Volume</span><input type="range" class="set-vol" min="0" max="1" step="0.05"><output></output></label>
+  <div class="set"><button class="test-audio">Restart &amp; test sound</button><small role="status"></small></div>
   <div class="set"><span>Graphics quality</span>
     <div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
   </div>

@@ -9,6 +9,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.argv[2]) || 8080;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
+types['.wasm'] = 'application/wasm';
+types['.wav'] = 'audio/wav';
+types['.glb'] = 'model/gltf-binary';
 http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent(req.url.split('?')[0]); }
@@ -16,7 +19,7 @@ http.createServer((req, res) => {
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(root, p));
   const relative = path.relative(root,file).split(path.sep).join('/');
-  if (!/^(?:index\.html|style\.css|(?:js|lib)\/[\w.-]+\.js)$/.test(relative)) { res.writeHead(403).end(); return; }
+  if (!/^(?:index\.html|style\.css|(?:js|lib)\/[\w.-]+\.js|lib\/(?:models\/\w+\.glb|hand\.task|vision_wasm_module_internal\.wasm|panic-[0-5]\.wav))$/.test(relative)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404).end('Not found'); return; }
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });

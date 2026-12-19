@@ -64,12 +64,13 @@ test('private room, readiness, movement, late join, capacity and promotion', asy
   a.send('enter');
   b.send('enter');
   await until(() => b.entities.get(a.sessionId)?.kind === 'player');
+  const startX = b.entities.get(a.sessionId).x;
   a.send('input', { mask: 1, yaw: -0.9, pitch: 0, seq: 1 });
-  await until(() => b.entities.get(a.sessionId)?.x > 9.2);
+  await until(() => b.entities.get(a.sessionId)?.x > startX + 0.2);
   a.send('pose', { x: 900, seq: 2 });
   a.send('input', { mask: 0, yaw: 0.45, pitch: 0, seq: 2 });
   await until(() => b.entities.get(a.sessionId)?.yaw === 0.45);
-  assert.ok(b.entities.get(a.sessionId).x < 12);
+  assert.ok(b.entities.get(a.sessionId).x < startX + 3);
   const c = await join('Cal');
   c.send('enter');
   await until(() => c.entities.get(a.sessionId)?.yaw === 0.45);

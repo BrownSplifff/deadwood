@@ -1,4 +1,5 @@
 import { replicas } from './replicas.js';
+import { SWORD, buildSword, swordPose } from './sword.js';
 import * as THREE from '../lib/three.module.min.js';
 
 export const SURVIVORS = {
@@ -31,6 +32,9 @@ function avatar(name, id) {
   box(0, 0.85, 0, 0.49, 0.075, 0.34, 0x292624);
   box(0, 1.15, 0.21, 0.39, 0.49, 0.19, 0x685037);
   const prop = box(0.26, 1.15, -0.36, 0.095, 0.12, 0.68, 0x20242a);
+  const sword = buildSword().group;
+  sword.visible = false;
+  group.add(sword);
   const legs = [-1, 1].map((side) => {
     box(0.32 * side, 1.09, 0, 0.14, 0.64, 0.2, survivor.coat);
     return box(0.13 * side, 0.4, 0, 0.21, 0.8, 0.23, 0x344257);
@@ -49,7 +53,7 @@ function avatar(name, id) {
   label.scale.set(2, 0.28, 1);
   label.position.y = 2.12;
   group.add(label);
-  return { group, legs, prop, target: new THREE.Vector3(), yaw: 0 };
+  return { group, legs, prop, sword, swing: 1, target: new THREE.Vector3(), yaw: 0 };
 }
 
 export function setupMultiplayer(context) {
@@ -166,11 +170,12 @@ export function setupMultiplayer(context) {
     if (!peers.has(id)) return;
     const { group } = peers.get(id);
     scene.remove(group);
-    for (const part of group.children) {
+    group.traverse(part => {
+      if (!part.material) return;
       if (!part.isSprite) part.geometry.dispose();
       part.material.map?.dispose();
       part.material.dispose();
-    }
+    });
     peers.delete(id);
   }
 
@@ -183,6 +188,7 @@ export function setupMultiplayer(context) {
     document.getElementById('btn-restart').hidden = false;
     weapon.network = inventory.network = null;
     state.clear();
+    castTimes.clear();
     lines.length = 0;
     log.textContent = '';
     marker = null;
@@ -264,6 +270,7 @@ export function setupMultiplayer(context) {
     );
   }
 
+  const castTimes = new Map();
   function receive({ updates }) {
     for (const p of updates) {
       const member = roster?.players.find((m) => m.id === p.id);
@@ -280,8 +287,13 @@ export function setupMultiplayer(context) {
       peer.target.set(p.x, p.y, p.z);
       peer.yaw = p.yaw;
       peer.down = p.down;
-      peer.prop.scale.z = [1, 0.42, 1.35][p.gun];
-      if (peer.shots !== undefined && peer.shots !== p.shots) peer.prop.rotation.x = 0.28;
+      peer.sword.visible = p.gun === 3;
+      peer.prop.visible = !peer.sword.visible;
+      peer.prop.scale.z = [1, 0.42, 1.35][p.gun] ?? 1;
+      if (peer.shots !== undefined && peer.shots !== p.shots) {
+        if (peer.sword.visible) peer.swing = 0;
+        else peer.prop.rotation.x = 0.28;
+      }
       peer.shots = p.shots;
       peer.group.rotation.z = p.down ? 1.3 : 0;
       peer.group.scale.y = p.crouching ? 0.72 : 1;
@@ -430,8 +442,14 @@ export function setupMultiplayer(context) {
       if (room === joined) render(data);
     });
     joined.onMessage('frame', (data) => {
-      if (G.online && room === joined)
+      if (G.online && room === joined) {
+        for (const { kind, id, cast } of data.entities) {
+          if (kind !== 'player' || !cast || castTimes.get(id) === cast.start) continue;
+          castTimes.set(id, cast.start);
+          context.ultimates.play(cast, Math.max(0, data.seconds - cast.start));
+        }
         state.frame(data, joined.sessionId, (p) => receive({ updates: [p] }), remove);
+      }
     });
     joined.onMessage('hit', (data) => weapon.hooks.onHit(data, data.zone));
     joined.onMessage('notice', notice);
@@ -541,7 +559,13 @@ export function setupMultiplayer(context) {
     }
     state.animate(dt);
     const alpha = 1 - Math.exp(-15 * dt);
-    for (const { group, legs, target, yaw, prop } of peers.values()) {
+    for (const peer of peers.values()) {
+      const { group, legs, target, yaw, prop, sword } = peer;
+      if (sword.visible) {
+        peer.swing = Math.min(1, peer.swing + dt / SWORD.rate);
+        sword.position.set(.31, .94, -.23);
+        swordPose(sword, peer.swing);
+      }
       prop.rotation.x *= 1 - alpha;
       group.visible = G.mode !== 'menu' && player.pos.distanceTo(target) > 0.55;
       const stride = Math.min(0.55, group.position.distanceTo(target)) * Math.sin(now * 0.012);

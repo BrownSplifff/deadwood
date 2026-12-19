@@ -1,7 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
+import { models, detailTerrain } from './model-pack.js';
 import { clamp, lerp, smoothstep, hash2, mulberry32, mergeGeos, mergeUV, part, rayCircleT } from './util.js';
 import { makeCorpse, makeHangedBody } from './zombies.js';
-import { biomeWeights, desertWeight, ringWeight, trailDist, edgeDist, dominantBiome, atmosphereAt } from './biomes.js';
+import { SPAWN, biomeWeights, desertWeight, ringWeight, trailDist, edgeDist, dominantBiome, atmosphereAt } from './biomes.js';
+export { SPAWN };
 import { planDesert, createDesert } from './structures.js';
 
 // =====================================================================================
@@ -21,7 +23,8 @@ export const SEED = globalThis.deadwoodSeed ?? 1337;
 const WATER_Y = 0;
 export const CABIN = { x: -38, z: -32 };
 export const CAMP = { x: 14, z: 10 };
-export const SPAWN = { x: 9, z: 14 };
+// Stable seed anchor for existing villages, ponds and save IDs.
+const FOREST_ORIGIN = { x: 9, z: 14 };
 
 const seeded = (a, b, c = 0) => mulberry32(Math.floor(hash2(a, b, c + SEED) * 4294967296));
 const chunkIdx = (x, z) => clamp(Math.floor((z + HALF) / CH), 0, NCH - 1) * NCH + clamp(Math.floor((x + HALF) / CH), 0, NCH - 1);
@@ -54,7 +57,7 @@ for (let rz = 0; rz < NR; rz++) for (let rx = 0; rx < NR; rx++) {
   const rng = seeded(rx, rz, 11);
   if (rng() < 0.5) {
     const p = { x: -HALF + rx * REG + rng() * REG, z: -HALF + rz * REG + rng() * REG, r: 12 + rng() * 12 };
-    if (Math.hypot(p.x - SPAWN.x, p.z - SPAWN.z) > 150 && Math.abs(p.x) < HALF - 80 && Math.abs(p.z) < HALF - 80 && desertWeight(p.x, p.z) < 0.02 && ringWeight(p.x, p.z) < 0.02) PONDS.push(p);
+    if (Math.hypot(p.x - FOREST_ORIGIN.x, p.z - FOREST_ORIGIN.z) > 150 && Math.abs(p.x) < HALF - 80 && Math.abs(p.z) < HALF - 80 && desertWeight(p.x, p.z) < 0.02 && ringWeight(p.x, p.z) < 0.02) PONDS.push(p);
   }
 }
 
@@ -70,7 +73,7 @@ export const VILLAGES = [];
     used.add(name);
     VILLAGES.push({
       x, z, name: name.replace(/^(\w+?)(CREEK|FIELD|GROVE|WICK|MERE|FORD|STEAD|MOOR|HILL|HAM|DALE|BROOK|WOOD|FALL)$/, '$1 $2'),
-      boss: !small && Math.hypot(x - SPAWN.x, z - SPAWN.z) > 450 && rng() < 0.4, idx: VILLAGES.length, corpses: [], small,
+      boss: !small && Math.hypot(x - FOREST_ORIGIN.x, z - FOREST_ORIGIN.z) > 450 && rng() < 0.4, idx: VILLAGES.length, corpses: [], small,
       houseR: small ? [12, 15] : [17, 21], nh: small ? 3 : 5, r0: small ? 22 : 30, r1: small ? 36 : 48,
     });
   };
@@ -78,7 +81,7 @@ export const VILLAGES = [];
   // small villages scattered through the (now small) forest
   const fr = seeded(3, 3, 31);
   for (let k = 0, made = 0; k < 200 && made < 3; k++) {
-    const a = (made / 3) * Math.PI * 2 + fr() * 1.8, r = 110 + fr() * 80, x = SPAWN.x + Math.cos(a) * r, z = SPAWN.z + Math.sin(a) * r;
+    const a = (made / 3) * Math.PI * 2 + fr() * 1.8, r = 110 + fr() * 80, x = FOREST_ORIGIN.x + Math.cos(a) * r, z = FOREST_ORIGIN.z + Math.sin(a) * r;
     if (edgeDist(x, z) > -48 || Math.hypot(x - CABIN.x, z - CABIN.z) < 55 || Math.hypot(x - CAMP.x, z - CAMP.z) < 60 || riverDist(x, z) < 38 || !farFrom(x, z, 95)) continue;
     addV(x, z, fr, true); made++;
   }
@@ -114,12 +117,12 @@ export const VILLAGES = [];
 
 // ---------------------------------------------------------------- dark sectors / clearings
 export const DARK = [];
-for (const v of VILLAGES) if (Math.hypot(v.x - SPAWN.x, v.z - SPAWN.z) > 260) DARK.push({ x: v.x, z: v.z, r: 150 + ((v.idx * 37) % 30) });
+for (const v of VILLAGES) if (Math.hypot(v.x - FOREST_ORIGIN.x, v.z - FOREST_ORIGIN.z) > 260) DARK.push({ x: v.x, z: v.z, r: 150 + ((v.idx * 37) % 30) });
 for (let rz = 0; rz < NR; rz++) for (let rx = 0; rx < NR; rx++) {
   const rng = seeded(rx, rz, 33);
   if (rng() < 0.3) {
     const d = { x: -HALF + rx * REG + rng() * REG, z: -HALF + rz * REG + rng() * REG, r: 90 + rng() * 60 };
-    if (Math.hypot(d.x - SPAWN.x, d.z - SPAWN.z) > 350 && desertWeight(d.x, d.z) < 0.2) DARK.push(d);
+    if (Math.hypot(d.x - FOREST_ORIGIN.x, d.z - FOREST_ORIGIN.z) > 350 && desertWeight(d.x, d.z) < 0.2) DARK.push(d);
   }
 }
 const CLEARINGS = [[60, -50, 16], [-70, 60, 14], [90, -10, 12], [-20, -90, 15], [-95, -45, 12]];
@@ -249,7 +252,7 @@ export function darkBlob(x, z) {
 }
 /** 0..1 how pitch-black this place is (never near spawn) */
 export function darkness(x, z) {
-  return darkBlob(x, z) * smoothstep(120, 230, Math.hypot(x - SPAWN.x, z - SPAWN.z));
+  return darkBlob(x, z) * smoothstep(120, 230, Math.hypot(x - FOREST_ORIGIN.x, z - FOREST_ORIGIN.z));
 }
 export function denseF(x, z) {
   const n = 0.5 + 0.5 * (Math.sin(x * 0.009 + 1.7) * Math.cos(z * 0.011 - 0.6) * 0.7 + Math.sin((x + z) * 0.004) * 0.3);
@@ -580,7 +583,7 @@ export function createWorld(scene) {
     groundMat.specular.setScalar(0.018 + wet * 0.065);
     vcMat.color.setScalar(1 - wet * 0.17);
   };
-  const treeGeo = (() => {
+  const treeGeo = models.pine ?? (() => {
     const parts = [{ geo: new THREE.CylinderGeometry(0.17, 0.32, 3.2, 6).translate(0, 1.6, 0), color: 0x3a281a }];
     [[2.5, 3.2, 1.7], [2.1, 3.0, 3.5], [1.7, 2.8, 5.3], [1.25, 2.6, 7.0], [0.8, 2.4, 8.7]].forEach(([r, h, y], i) => {
       parts.push({ geo: new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0), color: new THREE.Color(0x0f2c1a).lerp(new THREE.Color(0x1d4a2a), i / 4).getHex() });
@@ -618,7 +621,7 @@ export function createWorld(scene) {
     return mergeGeos(parts);
   };
   const ancientGeo = ancientTree(true), ancientLowGeo = ancientTree(false);
-  const deadTreeGeo = mergeGeos([
+  const deadTreeGeo = models.dead_tree ?? mergeGeos([
     { geo: new THREE.CylinderGeometry(0.16, 0.34, 7.5, 6).translate(0, 3.75, 0), color: 0x2e2620 },
     { geo: new THREE.CylinderGeometry(0.06, 0.13, 2.6, 5).rotateZ(-Math.PI / 2 + 0.12).translate(1.25, 5.05, 0), color: 0x2e2620 },
     { geo: new THREE.CylinderGeometry(0.04, 0.09, 1.8, 5).rotateZ(0.9).translate(-0.7, 5.9, 0.1), color: 0x2a221c },
@@ -646,7 +649,7 @@ export function createWorld(scene) {
     { geo: new THREE.IcosahedronGeometry(0.5, 0).translate(0.55, 0.38, 0.2), color: 0x234a24 },
     { geo: new THREE.IcosahedronGeometry(0.45, 0).translate(-0.45, 0.35, -0.25), color: 0x16301a },
   ]);
-  const fernGeo = mergeGeos(Array.from({ length: 7 }, (_, i) => {
+  const fernGeo = models.fern ?? mergeGeos(Array.from({ length: 7 }, (_, i) => {
     const a = i * 2.39996;
     return { geo: new THREE.PlaneGeometry(0.7, 1.8, 1, 3).rotateX(-0.56).translate(0, 0.55, 0.63).rotateY(a),
       color: i % 2 ? 0x375b31 : 0x25452c };
@@ -786,6 +789,19 @@ export function createWorld(scene) {
     if (maxF > 0.001) GEN.forest(cd, rng, R, x0, z0, inX, inZ, midX, midZ, db);
     if (maxR > 0.001) GEN.hanging(cd, rng, R, x0, z0, inX, inZ);
     if (maxD > 0.001) GEN.desert(cd, rng, R, x0, z0, inX, inZ);
+    // Clear the four starting positions after generation to preserve the RNG sequence.
+    if (Math.abs(midX - SPAWN.x) <= CH / 2 + 7 && Math.abs(midZ - SPAWN.z) <= CH / 2 + 7) {
+      const outside = p => Math.hypot(p.x - SPAWN.x, p.z - SPAWN.z) > 7;
+      for (const key of ['trees', 'deadTrees', 'bushes', 'rocks', 'drocks', 'dryBushes', 'props', 'hangers'])
+        cd[key] = cd[key].filter(outside);
+      cd.cells = cd.cells.map(cell => cell.filter(outside));
+    }
+    // A last wind-bent trunk at the sand's edge provides peripheral cover.
+    const tx = SPAWN.x - 2.1, tz = SPAWN.z + 10.25;
+    if (chunkIdx(tx, tz) === ci) {
+      cd.deadTrees.push({ x: tx, z: tz, s: .94, ry: 1.4, tx: -.06, tz: .08, tint: .82 });
+      addCircle(cd, tx, tz, .31, 7, 'wood');
+    }
     genList.add(ci);
     return cd;
   }
@@ -870,7 +886,7 @@ export function createWorld(scene) {
       const nh = (rng() < 0.03 + db * 0.3 ? 1 : 0) + (rng() < db * 0.25 ? 1 : 0);
       for (let i = 0; i < nh; i++) for (let att = 0; att < 10; att++) {
         const x = R(x0 + 6, x0 + CH - 6), z = R(z0 + 6, z0 + CH - 6);
-        if (nearSite(x, z, -6) || pathDist(x, z) < 3.5 || wet(x, z, 0.5) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 45 || fw(x, z) < 0.6) continue;
+        if (nearSite(x, z, -6) || pathDist(x, z) < 3.5 || wet(x, z, 0.5) || Math.hypot(x - FOREST_ORIGIN.x, z - FOREST_ORIGIN.z) < 45 || fw(x, z) < 0.6) continue;
         const yaw = R(0, 6.28);
         cd.props.push({ type: 'hang', x, z, y: hgt(x, z), yaw, ph: R(0, 6.28) });
         addCircle(cd, x, z, 0.38, 8, 'wood');
@@ -882,7 +898,7 @@ export function createWorld(scene) {
       const nc = Math.floor(rng() * (0.5 + db * 3.2));
       for (let i = 0; i < nc; i++) {
         const x = R(x0 + 3, x0 + CH - 3), z = R(z0 + 3, z0 + CH - 3);
-        if (wet(x, z, 0.3) || W.inBuilding(x, z, 1) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 35 || fw(x, z) < 0.6) continue;
+        if (wet(x, z, 0.3) || W.inBuilding(x, z, 1) || Math.hypot(x - FOREST_ORIGIN.x, z - FOREST_ORIGIN.z) < 35 || fw(x, z) < 0.6) continue;
         cd.props.push({ type: 'corpse', x, z, y: hgt(x, z), yaw: R(0, 6.28) });
         cd.blood.push({ x, z, s: R(1.4, 2.8), a: R(0, 6.28) });
       }
@@ -890,7 +906,7 @@ export function createWorld(scene) {
       const nb = 9 + Math.floor(rng() * 8 + db * 10);
       for (let i = 0; i < nb; i++) {
         const x = R(x0, x0 + CH - 0.01), z = R(z0, z0 + CH - 0.01);
-        if (wet(x, z) || W.inBuilding(x, z) || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 25 || rng() > fw(x, z)) continue;
+        if (wet(x, z) || W.inBuilding(x, z) || Math.hypot(x - FOREST_ORIGIN.x, z - FOREST_ORIGIN.z) < 25 || rng() > fw(x, z)) continue;
         cd.blood.push({ x, z, s: R(0.5, 2.2), a: R(0, 6.28) });
       }
       // old lanterns along the roads (and a few lost in the trees)
@@ -1064,6 +1080,11 @@ export function createWorld(scene) {
       cols[i * 3] = tc.r; cols[i * 3 + 1] = tc.g; cols[i * 3 + 2] = tc.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    if (models.forest_ground) detailTerrain(g, seg, CH, x0, z0, (x, z) => {
+      if (hash2(x, z, 1087) > 0.06 || pathDist(x,z) < 6 || hgt(x,z) < 0.8) return;
+      return desertWeight(x,z) > 0.5 ? models.desert_ground :
+        ringWeight(x,z) > 0.5 || darkBlob(x,z) > 0.6 ? models.wasteland_ground : models.forest_ground;
+    });
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.userData.own = true;
     return m;
@@ -1220,8 +1241,18 @@ export function createWorld(scene) {
     };
     makeLod(D.trees.filter((t) => t.q < frac && !t.radius), treeGeo, treeLowGeo, -0.2);
     makeLod(D.trees.filter((t) => t.q < frac && t.radius), ancientGeo, ancientLowGeo, -0.1);
-    makeLod(D.deadTrees, deadTreeGeo, deadTreeLowGeo, -0.15);
-    add(inst(bushGeo, vcMat, D.bushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s * 1.1, b.s * 0.85, b.s * 1.1); m4.compose(p4, q4, s4); c4.setScalar(b.t); b.__c = 1; return true; }));
+    const twisted = t => models.twisted_tree && hash2(t.x, t.z, 574) < 0.45;
+    makeLod(D.deadTrees.filter(t => !twisted(t)), deadTreeGeo, deadTreeLowGeo, -0.15);
+    makeLod(D.deadTrees.filter(twisted), models.twisted_tree, deadTreeLowGeo, -0.15);
+    if (models.thorn_bush) {
+      makeLod(D.bushes.map(b => ({ ...b, ry: b.a, radius: b.s * 1.1, height: b.s * 0.85, tint: b.t })),
+        models.thorn_bush, bushGeo, -0.05);
+    } else add(inst(bushGeo, vcMat, D.bushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s * 1.1, b.s * 0.85, b.s * 1.1); m4.compose(p4, q4, s4); c4.setScalar(b.t); b.__c = 1; return true; }));
+    if (models.dry_grass) add(inst(models.dry_grass, vcMat, D.dryBushes, b => {
+      const x = b.x + 0.55;
+      p4.set(x, hgt(x, b.z), b.z); q4.setFromAxisAngle(UP, b.a); s4.setScalar(b.s);
+      m4.compose(p4, q4, s4); return true;
+    }, false));
     add(inst(dryBushGeo, vcMat, D.dryBushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s, b.s, b.s); m4.compose(p4, q4, s4); return true; }, false));
     add(inst(boneGeo, vcMat, D.bones, (b) => { p4.set(b.x, hgt(b.x, b.z), b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s, b.s, b.s); m4.compose(p4, q4, s4); return true; }, false));
     add(inst(whiteRockGeo, vcMat, D.drocks, (r) => { p4.set(r.x, hgt(r.x, r.z) + r.sy * 0.2, r.z); e4.set(...r.e); q4.setFromEuler(e4); s4.set(r.sx, r.sy, r.sz); m4.compose(p4, q4, s4); c4.setRGB(...r.col); r.__c = 1; return true; }));
@@ -1234,7 +1265,13 @@ export function createWorld(scene) {
       q4.setFromAxisAngle(UP, r.e[1]); s4.set(r.sx * 0.63, r.sy * 0.28, r.sz * 0.62);
       m4.compose(p4, q4, s4); return true;
     }, false));
-    const ferns = D.bushes.filter((b) => deepForest(b.x, b.z) > 0.5 && hash2(b.x, b.z, 423) < 0.38);
+    if (models.fungal_cluster) add(inst(models.fungal_cluster, vcMat,
+      D.trees.filter(t => t.q < frac && !t.radius && hash2(t.x,t.z,792) < 0.08), t => {
+        const x = t.x + 0.65 * t.s;
+        p4.set(x, hgt(x, t.z), t.z); q4.setFromAxisAngle(UP, t.ry); s4.setScalar(t.s);
+        m4.compose(p4, q4, s4); return true;
+      }, false));
+    const ferns = D.bushes.filter((b) => hash2(b.x, b.z, 423) < (deepForest(b.x, b.z) > 0.5 ? 0.38 : 0.14));
     add(inst(fernGeo, vcMat, ferns, (b) => {
       p4.set(b.x + 0.45, hgt(b.x + 0.45, b.z), b.z);
       q4.setFromAxisAngle(UP, b.a); s4.setScalar(b.s * 0.78); m4.compose(p4, q4, s4); return true;
