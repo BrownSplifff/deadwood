@@ -668,8 +668,9 @@ export class Simulation {
     );
     const m = this.mummy.m;
     if (m) {
-      const p = alive.find((q) => q.grabbed) ?? closest(alive, m);
-      if (nearby(p.body.pos, m, radius)) {
+      const entrants = alive.filter(q => this.mummy.inChamber(q.body));
+      const p = entrants.find(q => q.grabbed) ?? closest(entrants, m) ?? closest(alive, m);
+      if (this.mummy.active || nearby(p.body.pos, m, radius)) {
         this.mummy.onPlayerHit = (n, kind) => {
           if (m.phase === 2 && kind === 'bandage') this.mummy.poison(p.body);
           this.hurt(p, n);
@@ -729,6 +730,7 @@ export class Simulation {
     if (m && nearby(pos, m, radius))
       push('boss', 'mummy', {
         defeated: this.mummy.defeated,
+        paused: this.mummy.paused,
         field: this.mummy.field,
         actors: this.mummy.actors.map(({ m }) => ({
           ...pick(m, 'x y z yaw hp phase state actT t eye speed walk deadT'),

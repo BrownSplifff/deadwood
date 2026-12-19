@@ -798,9 +798,10 @@ function updateAtmosphere(dt) {
   renderer.toneMappingExposure = A.exposure;
   weather.applyAtmosphere(scene, world, bigStars.material);
   if (G.online && G.sky?.red) world.redMoon.intensity *= 3;
-  if (mummy.active && mummy.m.phase === 2 && Math.hypot(px - mummy.G.x, pz - mummy.G.z) < 35) {
-    world.hemi.intensity += 2.6;
-    scene.fog.far = Math.max(scene.fog.far, 70);
+  if (mummy.inChamber(player)) {
+    const final = mummy.m.phase === 2;
+    world.hemi.intensity += final ? 2.6 : 1.35;
+    scene.fog.far = Math.max(scene.fog.far, 75);
   }
   if (railway.shelter(px, pz)) {
     world.hemi.intensity *= 0.53;

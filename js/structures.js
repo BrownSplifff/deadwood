@@ -377,15 +377,18 @@ export function createDesert(ctx) {
       const x0 = cx(boss.i0), x1 = cx(boss.i1 + 1), z0 = cx(boss.j0), z1 = cx(boss.j1 + 1);
       G.chamber = { x0: G.x + x0, x1: G.x + x1, z0: G.z + z0, z1: G.z + z1 };
       const si = 1, sj = 1, h = 20;
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2 + Math.PI / 8, rr = 17;
-        G.props.push({ type: 'pillar', lx: Math.cos(a) * rr, lz: Math.sin(a) * rr, r: 1.6, h, si: secOf(Math.floor((Math.cos(a) * rr + EXT) / CS)), sj: secOf(Math.floor((Math.sin(a) * rr + EXT) / CS)) });
+      // Leave all four entry lanes and the central fighting circle unobstructed.
+      for (const side of [-1, 1]) for (const end of [-1, 1]) {
+        G.props.push({ type: 'pillar', lx: side * 25, lz: end * 9, r: 1.25, h },
+          { type: 'pillar', lx: side * 9, lz: end * 25, r: 1.25, h });
       }
-      G.throne = { lx: x1 - 16, lz: 0 }; G.throneScale = 2.2;
-      G.props.push({ type: 'throne', lx: G.throne.lx, lz: 0, si: 2, sj });
-      G.props.push({ type: 'statue', lx: x1 - 8, lz: -20, ry: -Math.PI / 2, s: 2.2, si: 2, sj });
-      G.props.push({ type: 'statue', lx: x1 - 8, lz: 20, ry: -Math.PI / 2, s: 2.2, si: 2, sj });
-      for (let k = 0; k < 6; k++) G.props.push({ type: 'sarc', lx: x0 + 6 + (k % 3) * 9, lz: (k < 3 ? -1 : 1) * 23, ry: Math.PI / 2, si: k % 3 === 2 ? 1 : 1, sj: secOf(Math.floor(((k < 3 ? -1 : 1) * 23 + EXT) / CS)) });
+      G.throne = { lx: 19, lz: -19 }; G.throneScale = 2.2;
+      G.props.push({ type: 'throne', ...G.throne });
+      for (const side of [-1, 1]) {
+        G.props.push({ type: 'statue', lx: side * 20, lz: 21, ry: Math.PI, s: 2.2 });
+        for (const offset of [15, 20, 25])
+          G.props.push({ type: 'sarc', lx: -offset, lz: side * 25, ry: Math.PI / 2 });
+      }
       for (let k = 0; k < 12; k++) {
         const t = k / 12; let lx, lz;
         if (k < 3) { lx = lerp(x0, x1, (k + 1) / 4); lz = z0 + 0.9; } else if (k < 6) { lx = lerp(x0, x1, (k - 2) / 4); lz = z1 - 0.9; }
@@ -405,7 +408,12 @@ export function createDesert(ctx) {
       if (p.type === 'pillar') addBox(X - p.r, X + p.r, Z - p.r, Z + p.r, G.F - 1, G.F + p.h, 'rock');
       else if (p.type === 'statue') { const s = p.s || 1; addBox(X - 1.6 * s, X + 1.6 * s, Z - 1.8 * s, Z + 1.8 * s, G.F - 1, G.F + 4 * s, 'rock'); }
       else if (p.type === 'sarc') addBox(X - 1.3, X + 1.3, Z - 1.3, Z + 1.3, G.F - 1, G.F + 1.2, 'rock');
-      else if (p.type === 'throne') { const k = G.throneScale; addBox(X - 6 * k, X + 6 * k, Z - 6 * k, Z + 6 * k, G.F - 1, G.F + 1.0 * k, 'rock'); addBox(X - 4 * k, X + 4 * k, Z - 4 * k, Z + 4 * k, G.F - 1, G.F + 2.0 * k, 'rock'); }
+      else if (p.type === 'throne') {
+        const k = G.throneScale;
+        addBox(X - 3*k, X + 3*k, Z - 3*k, Z + 3*k, G.F - 1, G.F + k, 'rock');
+        addBox(X - 2.3*k, X + 2.3*k, Z - 2.3*k, Z + 2.3*k, G.F - 1, G.F + 2*k, 'rock');
+        addBox(X - 1, X + 4, Z - 4, Z + 1, G.F, G.F + 5.5*k, 'rock');
+      }
     }
     // exterior: statues flanking the stairs, broken pillars, torches
     G.ext = [];
@@ -512,8 +520,8 @@ export function createDesert(ctx) {
     if (p.type === 'statue') { const m = new THREE.Mesh(statueGeo(), M.vc); m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.scale.setScalar(p.s || 1.25); m.castShadow = true; m.userData.own = true; return m; }
     if (p.type === 'sarc') { const m = new THREE.Mesh(sarcGeo(), M.vc); m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.userData.own = true; return m; }
     if (p.type === 'throne') {
-      const m = new THREE.Mesh(mergeUV([boxUV(12, 1, 12, 4).translate(0, 0.5, 0), boxUV(8, 1, 8, 4).translate(0, 1.5, 0), boxUV(3.6, 0.8, 3, 3).translate(0, 2.4, 0), boxUV(3.6, 5.5, 0.8, 3).translate(0, 4.75, 1.4), boxUV(0.6, 1.6, 3, 3).translate(1.6, 3.2, 0), boxUV(0.6, 1.6, 3, 3).translate(-1.6, 3.2, 0)]), M.carved);
-      m.rotation.y = Math.PI / 2; m.scale.setScalar(2.2); m.position.set(p.lx, F, p.lz); m.userData.own = true; return m;
+      const m = new THREE.Mesh(mergeUV([boxUV(6, 1, 6, 4).translate(0, 0.5, 0), boxUV(4.6, 1, 4.6, 4).translate(0, 1.5, 0), boxUV(3.6, 0.8, 3, 3).translate(0, 2.4, 0), boxUV(3.6, 5.5, 0.8, 3).translate(0, 4.75, 1.4), boxUV(0.6, 1.6, 3, 3).translate(1.6, 3.2, 0), boxUV(0.6, 1.6, 3, 3).translate(-1.6, 3.2, 0)]), M.carved);
+      m.rotation.y = 3 * Math.PI / 4; m.scale.setScalar(G.throneScale); m.position.set(p.lx, F, p.lz); m.userData.own = true; return m;
     }
     return null;
   }

@@ -424,3 +424,32 @@ test('horse and camel replicas follow local prediction between network snapshots
     assert.ok(mount.x > old && mount.x < 5);
   }
 });
+
+test('all four pyramid entrances reveal moving guards before any damage', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  game.receive({ type: 'enter', slot: 0, id: 'p', name: 'Scout' });
+  const p = game.players.get('p'), boss = game.mummy, g = boss.G;
+  for (const [dx, dz] of [[1,0], [-1,0], [0,1], [0,-1]]) {
+    boss.reset();
+    p.body.pos.set(g.x + dx * 27, g.F, g.z + dz * 27);
+    const start = p.body.pos.clone();
+    const initial = boss.actors.map(a => a.m.root.position.clone());
+    for (let i = 0; i < 100; i++) game.step(.05);
+    assert.equal(p.body.health, 100);
+    assert.ok(p.body.pos.distanceTo(start) < .1);
+    for (const [i, a] of boss.actors.entries()) {
+      assert.equal(a.m.state, 'fight');
+      assert.ok(a.m.root.visible && a.canSee(p.body));
+      assert.ok(a.m.root.position.distanceTo(initial[i]) > 1);
+    }
+    for (let i = 0; i < 100; i++) game.step(.05);
+    for (const [i, a] of boss.actors.entries())
+      for (const b of boss.actors.slice(i + 1))
+        assert.ok(a.m.root.position.distanceTo(b.m.root.position) > 3.5);
+    p.body.pos.set(g.x + dx * 31, g.F, g.z + dz * 31);
+    game.step(.05);
+    assert.ok(!boss.active);
+    assert.ok(boss.actors.every(a => !a.projs.length && !a.m.act));
+    p.body.health = 100;
+  }
+});
