@@ -1,8 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
+import { cities, cityWeight, planCities, buildBlock } from './wasteland.js';
 import { models, detailTerrain } from './model-pack.js';
 import { clamp, lerp, smoothstep, hash2, mulberry32, mergeGeos, mergeUV, part, rayCircleT } from './util.js';
 import { makeCorpse, makeHangedBody } from './zombies.js';
-import { SPAWN, biomeWeights, desertWeight, ringWeight, trailDist, edgeDist, dominantBiome, atmosphereAt } from './biomes.js';
+import { SPAWN, biomeWeights, desertWeight, wasteWeight, ringWeight, trailDist, edgeDist, dominantBiome, atmosphereAt } from './biomes.js';
 export { SPAWN };
 import { planDesert, createDesert } from './structures.js';
 
@@ -71,6 +72,7 @@ export const VILLAGES = [];
     let name = '';
     for (let k = 0; k < 30; k++) { name = PRE[(rng() * PRE.length) | 0] + SUF[(rng() * SUF.length) | 0]; if (!used.has(name)) break; }
     used.add(name);
+    if (cityWeight(x, z) > 0) return;
     VILLAGES.push({
       x, z, name: name.replace(/^(\w+?)(CREEK|FIELD|GROVE|WICK|MERE|FORD|STEAD|MOOR|HILL|HAM|DALE|BROOK|WOOD|FALL)$/, '$1 $2'),
       boss: !small && Math.hypot(x - FOREST_ORIGIN.x, z - FOREST_ORIGIN.z) > 450 && rng() < 0.4, idx: VILLAGES.length, corpses: [], small,
@@ -182,7 +184,7 @@ export function hgt(x, z) {
     const p = PONDS[i], dx = x - p.x, dz = z - p.z, lim = p.r + 14;
     if (dx * dx + dz * dz < lim * lim) { const d = Math.sqrt(dx * dx + dz * dz); h = Math.min(h, lerp(-1.2, h, smoothstep(p.r * 0.35, p.r + 6 + h * 0.6, d))); }
   }
-  return DESERT_PLAN.heightMod(x, z, h);
+  return lerp(DESERT_PLAN.heightMod(x, z, h), 6, cityWeight(x, z));
 }
 
 // ---------------------------------------------------------------- roads (polylines, bucketed per chunk)
@@ -430,6 +432,9 @@ export function createWorld(scene) {
   }
   W.addWaystoneCollider = (x, z, y) => addBox(x - 0.51, x + 0.51, z - 0.51, z + 0.51, y, y + 3.7, 'rock');
   W.addStaticBox = addBox;
+  const cityBlocks = planCities(seeded, addBox, villageDist, chunkIdx);
+  W.cities = cities;
+  W.cityBlocks = cityBlocks;
   const alive = (c) => c.q === undefined || c.q < W.treeFrac;
   let stampN = 0;
 
@@ -577,6 +582,7 @@ export function createWorld(scene) {
     vertexColors: true, map: groundTex, bumpMap: groundRelief, bumpScale: 0.022,
     specular: 0x222327, shininess: 18,
   });
+  const cityMat = new THREE.MeshLambertMaterial({ flatShading: true });
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
@@ -758,7 +764,7 @@ export function createWorld(scene) {
   const genList = new Set();
   const extraCircles = [];                     // fixed-position colliders (campsite) re-applied whenever a chunk is regenerated
   const BW = {};
-  const fw = (x, z) => 1 - desertWeight(x, z);
+  const fw = (x, z) => Math.max(0, 1 - desertWeight(x, z) - wasteWeight(x, z));
   const nearStructure = (x, z, pad = 0) => {
     const G = DESERT_PLAN.great;
     if (Math.max(Math.abs(x - G.x), Math.abs(z - G.z)) < G.A + 40 + pad) return true;
@@ -783,10 +789,26 @@ export function createWorld(scene) {
     let maxF = 0, maxD = 0, maxR = 0;
     for (const [sx, sz] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]]) {
       biomeWeights(x0 + sx * CH, z0 + sz * CH, BW);
-      maxD = Math.max(maxD, BW.desert); maxF = Math.max(maxF, 1 - BW.desert); maxR = Math.max(maxR, BW.hanging);
+      maxD = Math.max(maxD, BW.desert); maxF = Math.max(maxF, BW.forest); maxR = Math.max(maxR, BW.hanging);
     }
     cd.biome = dominantBiome(midX, midZ).id;
-    if (maxF > 0.001) GEN.forest(cd, rng, R, x0, z0, inX, inZ, midX, midZ, db);
+    const block = cityBlocks.get(ci);
+    if (block) cd.loot.push(...block.loot);
+    else if (cd.biome === 'wasteland') {
+      for (let k = 0; k < 18; k++) {
+        const x = R(x0 + 3, x0 + CH - 3), z = R(z0 + 3, z0 + CH - 3);
+        if (wet(x,z) || nearSite(x,z) || pathDist(x,z) < 3 || wasteWeight(x,z) < .5) continue;
+        const s = R(.6, 1.5);
+        if (k % 3 === 0) {
+          cd.deadTrees.push({ x, z, s, ry: R(0, 6.28), tx: R(-.3,.3), tz: R(-.3,.3), tint: .48 });
+          addCircle(cd, x, z, .33 * s, 8 * s, 'wood');
+        } else {
+          cd.rocks.push({ x, z, sx: s, sy: s * .65, sz: s, e: [0, R(0, 6.28), .2], t: .55 });
+          addCircle(cd, x, z, s * .8, s, 'rock');
+        }
+      }
+    }
+    if (!block && maxF > 0.001) GEN.forest(cd, rng, R, x0, z0, inX, inZ, midX, midZ, db);
     if (maxR > 0.001) GEN.hanging(cd, rng, R, x0, z0, inX, inZ);
     if (maxD > 0.001) GEN.desert(cd, rng, R, x0, z0, inX, inZ);
     // Clear the four starting positions after generation to preserve the RNG sequence.
@@ -1010,6 +1032,7 @@ export function createWorld(scene) {
   W.getChunkData = getCD;
   const desert = createDesert({ scene, plan: DESERT_PLAN, hgt, addBox, addStaticCircle: (x, z, r, h, kind) => extraCircles.push({ x, z, r, h, kind }), S, chunkIdx, addHouse });
   W.desert = desert;
+  for (const city of cities) desert.mapMarks.push({ ...city, label: city.name.toUpperCase(), color: '#c38555', dot: true });
   desert.extraFlames = () => W.lanternSprites;
   W.shared = { deadTreeGeo, vcMat };
   W.biomeWeights = biomeWeights; W.desertWeight = desertWeight; W.ringWeight = ringWeight; W.dominantBiome = dominantBiome; W.atmosphereAt = atmosphereAt; W.edgeDist = edgeDist;
@@ -1041,6 +1064,8 @@ export function createWorld(scene) {
       if (pd < 3.5) tc2.lerp(C.sandPath, 0.75 * (1 - smoothstep(1.5, 3.5, pd)));
       out.lerp(tc2, dw);
     }
+    const waste = wasteWeight(x, z);
+    if (waste > 0) out.lerp(tc2.setHex(0x605953).multiplyScalar(.65 + .45 * n), waste);
     const rw = ringWeight(x, z); if (rw > 0) out.lerp(C.ring, rw * 0.8);
     return out;
   }
@@ -1083,7 +1108,7 @@ export function createWorld(scene) {
     if (models.forest_ground) detailTerrain(g, seg, CH, x0, z0, (x, z) => {
       if (hash2(x, z, 1087) > 0.06 || pathDist(x,z) < 6 || hgt(x,z) < 0.8) return;
       return desertWeight(x,z) > 0.5 ? models.desert_ground :
-        ringWeight(x,z) > 0.5 || darkBlob(x,z) > 0.6 ? models.wasteland_ground : models.forest_ground;
+        wasteWeight(x,z) > .5 || ringWeight(x,z) > 0.5 || darkBlob(x,z) > 0.6 ? models.wasteland_ground : models.forest_ground;
     });
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.userData.own = true;
@@ -1216,6 +1241,8 @@ export function createWorld(scene) {
     const g = new THREE.Group();
     g.add(buildTerrain(cx, cz));
     const wm = buildWater(cx, cz); if (wm) g.add(wm);
+    const block = cityBlocks.get(ci);
+    if (block) buildBlock(block, seeded(cx, cz, 884), g, cityMat);
     const frac = W.treeFrac;
     const add = (m) => { if (m) g.add(m); };
     // trees and dead trees: matrices are stored, and re-split every few metres into a full-detail
@@ -1425,7 +1452,7 @@ export function createWorld(scene) {
           if (Math.abs(x) > HALF - 3 || Math.abs(z) > HALF - 3) continue;
           if (hash2(cx, cz, k * 7 + 3) < 0.25 || W.inBuilding(x, z) || Math.hypot(x - CAMP.x, z - CAMP.z) < 3.5) continue;
           const h = hgt(x, z);
-          if (desertWeight(x, z) > 0.3 || ringWeight(x, z) > hash2(cx, cz, 11) + 0.3) continue;
+          if (desertWeight(x, z) > 0.3 || wasteWeight(x, z) > .45 || ringWeight(x, z) > hash2(cx, cz, 11) + 0.3) continue;
           if (h < 0.5 || pathDist(x, z) < 1.8 || villageDist(x, z) < 14 || (clearingDist(x, z) < -4 && hash2(cx, cz, 9) < 0.5)) continue;
           const s = 0.7 + hash2(cx, cz, k * 7 + 4) * 1.1;
           p4.set(x, h - 0.02, z); q4.setFromAxisAngle(UP, hash2(cx, cz, k * 7 + 5) * 6.28);

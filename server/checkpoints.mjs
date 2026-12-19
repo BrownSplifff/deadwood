@@ -78,7 +78,7 @@ export function restore(sim, row) {
   for (const key of row.rail) sim.rail.taken.add(key);
   if (row.defeated) {
     sim.mummy.defeated = true;
-    sim.mummy.m.state = 'gone';
+    for (const actor of sim.mummy.actors) actor.m.state = 'gone';
   }
   sim.animals.restore({ records: row.animals });
   sim.encounters.saved = new Map(row.regions);

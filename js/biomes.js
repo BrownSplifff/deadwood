@@ -3,13 +3,8 @@ import { clamp, lerp, smoothstep } from './util.js';
 // =====================================================================================
 //  Biome layout + configuration.
 //
-//  The 4 km world is split like this:
-//    - FOREST: a disc (noisy edge, ~1 km radius) around the spawn.
-//    - THE HANGING WOODS: a dense boundary belt on the forest edge (an overlay, not a sector).
-//    - Outside the belt the land is cut into three 120-degree sectors:
-//        east  = DESERT                       (implemented)
-//        north-west / south-west = RESERVED   (space for the two future biomes; until they
-//                                              exist they fall back to the forest generator)
+//  Forest core and Hanging Woods belt, with desert to the east,
+//  wasteland to the northwest and forest to the southwest.
 //
 //  Everything biome-specific lives in the BIOMES table: which content generator a chunk
 //  uses, terrain resolution and the atmosphere (fog, light, sky, ambience). The engine only
@@ -21,10 +16,12 @@ export const FOREST_R = 270;           // mean radius of the forest disc (~500 m
 export const RING_HALF = 45;           // half width of the Hanging Woods belt
 const BLEND = 0.12;                    // angular blend between outer sectors (radians)
 
+// Calibrated for the square world and the extra forest around its origin.
+const east = Math.atan(1.555), west = Math.PI + .066;
 export const SECTORS = [
-  { biome: 'desert', center: 0, half: Math.PI / 3 },
-  { biome: 'reserved_a', center: (2 * Math.PI) / 3, half: Math.PI / 3 },
-  { biome: 'reserved_b', center: (-2 * Math.PI) / 3, half: Math.PI / 3 },
+  { biome: 'desert', center: 0, half: east },
+  { biome: 'wasteland', center: -(east + west) / 2, half: (west - east) / 2 },
+  { biome: 'forest', center: (east + 2 * Math.PI - west) / 2, half: (2 * Math.PI - west - east) / 2 },
 ];
 
 const FOREST_ATMO = { fogFarMul: 1, fogNear: 3, fogColor: 0x0b1428, hemi: 2.1, moon: 2.0, exposure: 1.35, stars: 0.8, bigStars: 0, moonScale: 1, mist: 1, grass: 1, wind: 1, sand: 0, darkSectors: 1 };
@@ -35,9 +32,11 @@ export const BIOMES = {
     id: 'desert', name: 'THE ASHEN DESERT', generator: 'desert', terrainSeg: 28,
     atmosphere: { fogFarMul: 3.2, fogNear: 30, fogColor: 0x0c1630, hemi: 1.55, moon: 2.7, exposure: 1.3, stars: 1, bigStars: 1, moonScale: 1.6, mist: 0, grass: 0, wind: 0.7, sand: 1, darkSectors: 0 },
   },
-  // future biomes: space is reserved, content falls back to the forest generator for now
-  reserved_a: { id: 'reserved_a', name: 'UNCHARTED LANDS', reserved: true, generator: 'forest', terrainSeg: 40, atmosphere: FOREST_ATMO },
-  reserved_b: { id: 'reserved_b', name: 'UNCHARTED LANDS', reserved: true, generator: 'forest', terrainSeg: 40, atmosphere: FOREST_ATMO },
+  wasteland: {
+    id: 'wasteland', name: 'THE WASTELANDS', generator: 'wasteland', terrainSeg: 30,
+    atmosphere: { ...FOREST_ATMO, fogFarMul: 2.4, fogColor: 0x302931, hemi: 1.85,
+      moon: 2.5, stars: .55, mist: .65, grass: 0, darkSectors: .12 },
+  },
 };
 export const BOUNDARY = {
   id: 'hanging', name: 'THE HANGING WOODS', generator: 'hanging',
@@ -70,14 +69,18 @@ export function desertWeight(x, z) {
   return o <= 0 ? 0 : o * sectorMask(Math.atan2(z, x), SECTORS[0]);
 }
 
+export function wasteWeight(x, z) {
+  const a = Math.atan2(z, x);
+  return outsideWeight(x, z) * Math.min(1 - sectorMask(a, SECTORS[0]), sectorMask(a, SECTORS[1]));
+}
+
 /** weights of every biome at a point (sum of sector biomes = 1, hanging is an overlay) */
 export function biomeWeights(x, z, out = {}) {
   const o = outsideWeight(x, z), a = Math.atan2(z, x);
-  out.forest = 1 - o;
   let rest = o;
   for (let i = 0; i < SECTORS.length; i++) {
     const s = SECTORS[i], m = i === SECTORS.length - 1 ? rest : Math.min(rest, o * sectorMask(a, s));
-    out[s.biome] = m; rest -= m;
+    out[s.biome] = (s.biome === 'forest' ? 1 - o : 0) + m; rest -= m;
   }
   out.hanging = ringWeight(x, z);
   return out;

@@ -109,6 +109,7 @@ export class Campaign {
     Object.assign(player, pick(s.player, ['health', 'stamina', 'yaw', 'pitch']));
     player.pos.set(s.player.x, s.player.y, s.player.z);
     world.resolve(player.pos, 0.4, player.pos.y);
+    this.inventory.eye = mummy.defeated;
     this.inventory.slots = s.slots.map((slot) => slot && { ...slot }); this.inventory.changed();
     this.weapon.cur = this.weapon.next = s.weapon;
     this.weapon.guns.forEach((g, i) => { Object.assign(g, s.ammo[i]); g.group.visible = i === s.weapon; });

@@ -265,6 +265,7 @@ for (const kind of ['singularity', 'repulsion']) {
     const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
     game.receive({ type: 'enter', id: 'caster', name: 'Caster', slot: 0 });
     const caster = game.players.get('caster');
+    game.mummy.defeated = true;
     const cp = DESERT_PLAN.camps[0];
     const z = cp.z + (kind === 'singularity' ? 8 : 0);
     caster.body.pos.set(cp.x, game.world.hgt(cp.x, z), z);
@@ -318,5 +319,108 @@ test('SQLite checkpoint restores world and inventory only to the matching identi
     store.close();
     await rm(file);
     await rm(dir, { recursive: true });
+  }
+});
+
+test('sandstorms never switch on daylight, and all three biomes cover equal areas', () => {
+  for (let seconds = 0; seconds < 2400; seconds += 5)
+    assert.equal(climate(seconds, 1337).daylight, 0);
+  const areas = { desert: 0, forest: 0, wasteland: 0 };
+  for (let x = -1980; x < 2000; x += 40) for (let z = -1980; z < 2000; z += 40) {
+    const weights = biomeWeights(x, z);
+    for (const name in areas) areas[name] += weights[name] / 10000;
+  }
+  for (const fraction of Object.values(areas)) assert.ok(Math.abs(fraction - 1 / 3) < .002);
+});
+
+test('city wrecks, high rises, loot and decayed enemies share a playable street grid', () => {
+  const { world, zombies } = sim;
+  assert.equal(world.cityBlocks.size, 108);
+  for (const city of world.cities) {
+    assert.equal(world.dominantBiome(city.x, city.z).id, 'wasteland');
+    assert.equal(world.hgt(city.x, city.z), 6);
+    assert.ok(sim.stones.nodes.some(n => n.name === city.name));
+  }
+  for (const block of world.cityBlocks.values()) {
+    for (const obj of [...block.towers, ...block.cars]) assert.ok(world.blocked(obj.x, obj.z, .4));
+    for (const item of block.loot) assert.ok(!world.blocked(item.x, item.z, .3));
+  }
+  const enemy = zombies.spawn('decayed', -600, -600, 'ambient');
+  assert.equal(enemy.hp, 78 * zombies.hpMul);
+  zombies.remove(enemy);
+});
+
+test('three guards, expanding arena, poison reflection and shared Eye unlock', () => {
+  const game = new Simulation({ seed: 1337, level: 'Hard', ff: false }, () => {});
+  const join = slot => {
+    const id = String(slot);
+    game.receive({ type: 'enter', slot, id, name: 'Ally' + slot });
+    return game.players.get(id);
+  };
+  const [p, a, b] = [0, 1, 2].map(join);
+  const cast = () => game.receive({ id: p.id, type: 'action', data: { kind: 'singularity' } });
+  cast();
+  assert.ok(!p.cast);
+  const boss = game.mummy, g = boss.G;
+  p.body.pos.set(g.x - 12, g.F, g.z);
+  boss.update(.05, 0, p.body, true);
+  assert.equal(boss.actors.length, 3);
+  assert.ok(boss.actors.every(a => a.active));
+  assert.equal(boss.halo.scale.x, 19);
+  const first = boss.m.hp;
+  boss.damage(100);
+  assert.equal(boss.m.hp, first - 55);
+  for (const guard of boss.wings) guard.damage(10000);
+  boss.advancePhase();
+  assert.equal(boss.m.phase, 1);
+  boss.damage(10000);
+  boss.update(.05, 1, p.body, true);
+  assert.equal(boss.m.phase, 2);
+  assert.equal(boss.halo.scale.x, 27);
+  assert.ok(boss.light.intensity > 500);
+  assert.ok(boss.m.hp > first);
+  boss.nextMagic = 0;
+  boss.update(.05, 2, p.body, true);
+  assert.ok(boss.field.pull);
+  boss.field.age = 4;
+  boss.influence(p.body, .05);
+  assert.equal(p.body.stamina, 0);
+  game.step(.05);
+  assert.equal(p.body.stamina, 0);
+  const hp = boss.m.hp;
+  game.applyHit(p, { mummy: true, apply: n => boss.damage(n) }, 80);
+  assert.equal(boss.m.hp, hp);
+  assert.deepEqual([a.body.health, b.body.health], [80, 80]);
+  b.inv.add('coin', 999);
+  assert.equal(b.inv.canAdd('eye'), false);
+  boss.damage(10000);
+  assert.ok(boss.defeated);
+  for (const ally of [p, a, b, join(3)]) assert.equal(ally.inv.count('eye'), 1);
+  cast();
+  assert.ok(p.cast.pull);
+});
+
+test('horse and camel replicas follow local prediction between network snapshots', async () => {
+  const { replicas } = await import('../js/replicas.js');
+  const player = { pos: { x: 0, y: 1, z: 0 }, vx: 18, vz: 0, hspeed: 18 };
+  const animals = { records: new Map(), pose() {} };
+  const state = replicas({ player, animals, G: { T: 0 }, world: { viewDist: 90 },
+    npcs: { camps: new Map() }, weather: {}, SEED: 1337 });
+  for (const species of ['horse', 'camel']) {
+    const mount = { species, x: 0, y: 1, z: 0, yaw: 0, model: { root: {} }, deadT: 0 };
+    animals.records.set('pet', mount);
+    state.frame({ entities: [{ kind: 'animal', id: 'pet', species, rider: 'me',
+      x: 0, y: 1, z: 0, yaw: 0, speed: 0 }], removed: [], seconds: 0 }, 'me');
+    for (let i = 0; i < 6; i++) {
+      player.pos.x += .3;
+      state.animate(1/60);
+      assert.equal(mount.x, player.pos.x);
+      assert.equal(mount.speed, 18);
+    }
+    animals.mount = null;
+    mount.target.x = 5;
+    const old = mount.x;
+    state.animate(1/60);
+    assert.ok(mount.x > old && mount.x < 5);
   }
 });

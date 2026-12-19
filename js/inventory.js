@@ -14,15 +14,22 @@ export const ITEMS = {
   bandage: { name: 'Mummy Bandage', icon: '≋', color: '#d8c8a0', stack: 10, desc: 'Ancient linen, still faintly warm.' },
   relic:   { name: 'Ancient Relic', icon: '☥', color: '#d8a030', stack: 3, desc: 'A small idol of a jackal-headed god.' },
   cloth:   { name: 'Cloth', icon: '▦', color: '#9a7a6a', stack: 10, desc: 'Ritual cloth from the desert camps.' },
-  eye:     { name: 'Eye of the Pharaoh', icon: '◈', color: '#40ffd0', stack: 1, desc: 'Unique relic torn from the Ancient Mummy. It still watches.' },
+  eye:     { name: 'Eye of the Pharaoh', icon: '◈', color: '#40ffd0', stack: 1, desc: 'Defeating the Pharaoh unlocks Singularity for the entire party.' },
   seal:    { name: 'Desert Seal', icon: '⬢', color: '#ffcf60', stack: 1, desc: 'Proof that the Ancient Mummy has fallen. Something beyond the desert will answer to it.' },
 };
 
 export class Inventory {
   constructor(size = 12) { this.size = size; this.slots = new Array(size).fill(null); this.onChange = null; }
-  clear() { this.slots.fill(null); this.changed(); }
+  clear() { this.eye = false; this.slots.fill(null); this.changed(); }
   changed() { if (this.onChange) this.onChange(); }
+  grantEye() {
+    if (!this.count('eye')) this.add('eye');
+    // The ability remains equipped even if every slot was occupied.
+    this.eye = true;
+    this.changed();
+  }
   count(type) {
+    if (type === 'eye' && this.eye) return 1;
     if (type === 'grain' || type === 'flesh') return Infinity;
     return this.slots.reduce((n, s) => n + (s && s.type === type ? s.n : 0), 0);
   }

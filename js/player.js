@@ -29,7 +29,7 @@ export class Player {
     this.eyeH = PCFG.eyeStand;
     this.sitting = false; this.crouching = false; this.sprinting = false;
     this.onGround = true; this.hspeed = 0;
-    this.stamina = PCFG.maxStamina; this.exhausted = false;
+    this.poison = 0; this.stamina = PCFG.maxStamina; this.exhausted = false;
     this.health = PCFG.maxHealth;
     this.bobPhase = 0; this.bobY = 0; this.bobX = 0; this.stepIdx = 0;
     this.recoil = 0; this.roll = 0;
@@ -37,6 +37,8 @@ export class Player {
   toggleSit() { this.sitting = !this.sitting; }
 
   update(dt, keys, ctx) {
+    this.poison = Math.max(0, this.poison - dt);
+    if (this.poison) this.stamina = 0;
     const mount = ctx.mount;
     const sit = !mount && this.sitting;
     let fz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), rx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
@@ -75,6 +77,7 @@ export class Player {
     // infection gnaws at stamina even when standing still
     if (ctx.passiveDrain) this.stamina = Math.max(0, this.stamina - ctx.passiveDrain * dt);
 
+    if (this.poison) this.stamina = 0;
     // jump + gravity
     if (this.stamina >= PCFG.jumpCost && (!mount || mount.jump) && keys.Space && this.onGround && !sit && ctx.canMove) { this.vy = PCFG.jump; this.onGround = false; this.audio.jump(); this.stamina = Math.max(0, this.stamina - PCFG.jumpCost); }
     this.vy -= PCFG.gravity * dt;
@@ -108,9 +111,9 @@ export class Player {
 
     // head bob + footsteps
     if (this.onGround && this.hspeed > 0.4) {
-      this.bobPhase += this.hspeed * dt * 1.5;
+      this.bobPhase += this.hspeed * dt * (mount ? .65 : 1.5);
       const amp = clamp(this.hspeed / PCFG.sprint, 0, 1);
-      this.bobY = Math.sin(this.bobPhase * 2) * (mount ? 0.075 : 0.035) * (0.4 + amp);
+      this.bobY = Math.sin(this.bobPhase * 2) * (mount ? 0.028 : 0.035) * (0.4 + amp);
       this.bobX = Math.cos(this.bobPhase) * 0.02 * (0.4 + amp);
       const idx = Math.floor(this.bobPhase / Math.PI);
       if (idx !== this.stepIdx) {

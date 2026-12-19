@@ -223,3 +223,6 @@ button.big { font-size: 19px; padding: 15px 22px; border-color: rgba(200,60,60,.
 .survivor-portrait.beard .head::after { content:''; position:absolute; inset:60% 2% 0; background:var(--hair); clip-path:polygon(0 0,23% 27%,70% 27%,100% 0,84% 100%,15% 100%); }
 .survivor-picker button[aria-pressed=true] { border-color:#f1bc77; box-shadow:inset 0 0 0 1px #f1bc77; color:#ffe3aa; }
 .survivor-picker button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+
+#curse { position:absolute; top:23%; left:50%; transform:translateX(-50%); padding:8px 14px; font:700 14px system-ui; color:#ceff95; background:#24152feb; border:1px solid #aaeb70; text-align:center; }
+body:has(#curse:not([hidden])) #game { filter:hue-rotate(62deg) saturate(1.65) contrast(1.15) !important; }

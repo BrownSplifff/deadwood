@@ -148,6 +148,7 @@ zombies.onKill = (e) => {
 };
 
 function forestType(type, p) {
+  if (world.dominantBiome(p.x, p.z).id === 'wasteland') return 'decayed';
   return Math.hypot(p.x - CAMP.x, p.z - CAMP.z) > 100 && world.desertWeight(p.x, p.z) < 0.15 &&
     world.ringWeight(p.x, p.z) < 0.25 && Math.random() < 0.7 ? 'twisted' : type;
 }
@@ -312,8 +313,12 @@ function resetGame() {
     dark: 0, eventT: 25, dogT: DOG_INTERVAL, nestT: 12, giantT: 60, ambientT: 20, lastArea: null, darkMsgT: 0 });
   for (const s of vstate) { s.populated = false; s.v.bossDead = false; }
   G.infection = 0; G.transformT = 0; G.grabbed = null; G.cause = ''; G.biome = ''; G.indoor = 0; G.acidFlash = 0;
+  $('curse').hidden = true;
   $('game').style.filter = '';
-  inventory.clear(); inventory.add('battery', 1); inventory.add('ammo', 1); inventory.add('canned', 1); inventory.add('water', 1);
+  inventory.clear(); inventory.add('battery', 1);
+  if (G.online) mummy.defeated = false;
+  else if (mummy.defeated) inventory.grantEye();
+  inventory.add('ammo', 1); inventory.add('canned', 1); inventory.add('water', 1);
   if (invUI.isOpen) invUI.close();
   hanging.clear(); npcs.clear(); mummy.unload(); dogs.clear(); worms.clear();
   nests.clear(); clearedNests.clear();
@@ -334,6 +339,7 @@ function resetGame() {
 // ------------------------------------------------------------------ input
 function tryUltimate(kind) {
   if (G.mode !== 'playing' || G.transformT || (G.online && (G.down || G.waiting))) return;
+  if (kind === 'singularity' && !mummy.defeated) return showPromptFlash('Defeat the Pharaoh to unlock Singularity');
   if (!G.online && kind === 'singularity' && zombies.singularities?.length) return;
   if (inventory.count('flesh') < COST) showPromptFlash('Ultimate requires 10 infected flesh');
   else if (G.online) multiplayer.action(kind);
@@ -765,7 +771,6 @@ function updateSand(dt, k) {
   sandFx.userData.lastCount = n;
   a.needsUpdate = true;
 }
-const DAY_FOG = new THREE.Color(0x8392a1);
 function updateAtmosphere(dt) {
   if (!bigStars) initDesertSky();
   const q = QUALITY[settings.quality], px = player.pos.x, pz = player.pos.z;
@@ -792,16 +797,10 @@ function updateAtmosphere(dt) {
   world.sky.children[2].scale.set(70 * A.moonScale, 70 * A.moonScale, 1);
   renderer.toneMappingExposure = A.exposure;
   weather.applyAtmosphere(scene, world, bigStars.material);
-  if(G.online && G.sky) {
-    const daylight=G.sky.daylight*(1-G.indoor);
-    world.hemi.intensity += daylight*1.3;
-    world.domeMat.color.multiplyScalar(1+daylight*14);
-    world.starMat.opacity*=1-daylight;
-    bigStars.material.opacity*=1-daylight;
-    world.moonMat.opacity*=1-daylight;
-    world.redMoonMat.opacity *= G.sky.red ? 1 : lerp(.85, .12, daylight);
-    if(G.sky.red) world.redMoon.intensity *= 3;
-    scene.fog.color.lerp(DAY_FOG,G.sky.daylight*.45*(1-G.indoor));
+  if (G.online && G.sky?.red) world.redMoon.intensity *= 3;
+  if (mummy.active && mummy.m.phase === 2 && Math.hypot(px - mummy.G.x, pz - mummy.G.z) < 35) {
+    world.hemi.intensity += 2.6;
+    scene.fog.far = Math.max(scene.fog.far, 70);
   }
   if (railway.shelter(px, pz)) {
     world.hemi.intensity *= 0.53;
@@ -820,7 +819,7 @@ function updateAtmosphere(dt) {
   // announce biome changes
   const b = world.dominantBiome(px, pz);
   if (b.id !== G.biome) {
-    if (G.biome) showArea(b.name, b.id === 'desert' ? 'the sand remembers every step' : b.id === 'hanging' ? 'do not look up' : b.reserved ? 'uncharted - nothing here yet' : 'the forest remembers');
+    if (G.biome) showArea(b.name, b.id === 'desert' ? 'the sand remembers every step' : b.id === 'hanging' ? 'do not look up' : b.id === 'wasteland' ? 'the cities are still occupied' : 'the forest remembers');
     G.biome = b.id;
   }
   G.darkMsgT -= dt;
@@ -871,6 +870,7 @@ function updateHud(dt) {
   setText('t-batt', String(Math.ceil(G.battery)));
   setText('t-spares', String(inventory.count('battery'))); setText('t-meds', String(inventory.count('med')));
   const flesh = inventory.count('flesh');
+  setText('eye-power', mummy.defeated ? '[Q] SINGULARITY' : '[Q] EYE LOCKED');
   setText('ult-charge', flesh === Infinity ? '∞ READY' : flesh >= COST ? 'READY' : flesh + '/' + COST);
   $('ultimate').classList.toggle('ready', flesh >= COST);
   {
@@ -932,7 +932,7 @@ function updateHud(dt) {
   const showBoss = boss && boss.dist < 55 && (boss.state === 'chase' || boss.state === 'attack' || boss.dist < 30);
   const showMummy = mummy.active && Math.hypot(mummy.m.x - player.pos.x, mummy.m.z - player.pos.z) < 70;
   $('bossbar').style.display = showBoss || showMummy ? 'block' : 'none';
-  setText('bossname', showMummy ? 'THE ANCIENT MUMMY' : 'THE BUTCHER');
+  setText('bossname', showMummy ? (mummy.m.phase === 1 ? 'I - THE THREE SENTINELS' : 'II - THE PHARAOH') : 'THE BUTCHER');
   if (showMummy) $('b-boss').style.width = mummy.hpFrac * 100 + '%';
   else if (showBoss) $('b-boss').style.width = (boss.hp / boss.maxHp) * 100 + '%';
   if (G.hitT > 0) { G.hitT -= dt; if (G.hitT <= 0) $('hitmarker').className = ''; }
@@ -961,6 +961,7 @@ function extraRay(o, d, maxT) {
   best.color = src === hanging || src === dogs ? 0x3a5a10 : src === mummy || src === worms ? 0xc8b890 : 0x7a0c0c;
   const apply = best.apply;
   best.apply = (dmg, hp) => {
+    if (best.mummy && player.poison > 0) return { killed: false };
     const r = apply(dmg);
     if (r.killed && r.kind === 'cultist') cultistKill(hp);
     return r;
@@ -974,7 +975,16 @@ function cultistKill(pos) {
 hanging.onPlayerHit = (dmg, kind) => damagePlayer(dmg, kind);
 hanging.onKill = (e) => { G.kills++; if (Math.random() < 0.35) dropItem('ammo', 1, e.x + 2.3 * Math.cos(e.g.rotation.y), e.z - 2.3 * Math.sin(e.g.rotation.y)); };
 npcs.onPlayerHit = (dmg, kind) => damagePlayer(dmg, kind);
-mummy.onPlayerHit = (dmg, kind) => damagePlayer(dmg, kind);
+mummy.onMagic = f => {
+  ultimates.play(f, f.age);
+  if (Math.hypot(player.pos.x - f.x, player.pos.z - f.z) < f.radius)
+    showPromptFlash('Singularity! Move away from the centre');
+};
+mummy.onPhase = () => showBanner('THE PHARAOH RISES', 'Escape the vortex before it collapses');
+mummy.onPlayerHit = (dmg, kind) => {
+  if (mummy.m.phase === 2 && kind === 'bandage') mummy.poison(player);
+  damagePlayer(dmg, kind);
+};
 dogs.onPlayerHit = (dmg, kind) => damagePlayer(dmg, kind);
 dogs.onKill = (d) => { G.kills++; dropItem('flesh', 1, d.x, d.z); };
 worms.onPlayerHit = (dmg, kind) => damagePlayer(dmg, kind);
@@ -990,9 +1000,11 @@ mummy.onGrab = (p) => { G.grabbed = p; };
 mummy.onDefeat = (x, z) => {
   PROGRESS.desertBossDefeated = true; PROGRESS.biome3Unlocked = true;   // progression flag for the next biome
   G.kills++;
-  showBanner('THE ANCIENT MUMMY HAS FALLEN', 'something stirs beyond the desert…', 6000);
+  player.poison = 0;
+  inventory.grantEye();
+  showBanner('EYE OF THE PHARAOH', 'Singularity unlocked - Press Q', 6000);
   const F = world.desert.great.F;
-  const items = [['eye', 1], ['seal', 1], ['bandage', 5], ['relic', 2], ['coin', 12], ['ammo', 2], ['med', 1]];
+  const items = [['seal', 1], ['bandage', 5], ['relic', 2], ['coin', 12], ['ammo', 2], ['med', 1]];
   items.forEach(([t, n], k) => { const a = (k / items.length) * Math.PI * 2; dropItem(t, n, x + Math.cos(a) * 2.4, z + Math.sin(a) * 2.4, F); });
 };
 
@@ -1137,6 +1149,7 @@ function closeInventory() {
   G.mode = 'paused'; lockPointer();
 }
 function dropFromInventory(i, all) {
+  if (inventory.slots[i]?.type === 'eye' && inventory.eye) return toast('The Eye is bound to you');
   if(G.online) return multiplayer.action('drop',{index:i,all});
   const s = inventory.slots[i]; if (!s) return;
   const n = all ? s.n : 1, type = s.type;
@@ -1205,6 +1218,7 @@ function updatePlaying(dt) {
     },
     drainMul: 1 + 0.35 * inf, passiveDrain: INF.drain[inf] || 0, regenMul: INF.regen[inf] ?? 1,
   });
+  mummy.influence(player, dt);
   if (G.grabbed && mummy.m) { // a bandage is wrapped round the player: dragged toward the mummy
     const m = mummy.m, dx = m.x - player.pos.x, dz = m.z - player.pos.z, d = Math.hypot(dx, dz);
     if (d > 7) { player.pos.x += dx / d * 6 * dt; player.pos.z += dz / d * 4 * dt; world.resolve(player.pos, 0.4, player.pos.y); }
@@ -1219,6 +1233,14 @@ function updatePlaying(dt) {
     swY = Math.cos(G.T * 0.7) * amp * 1.2;
   }
   swY += Math.sin(G.T * 5.2) * weather.sand * 0.006;
+  const cursed = player.poison > 0;
+  if (cursed) {
+    swY += Math.sin(G.T * 3) * .048;
+    swP += Math.cos(G.T * 2.3) * .035;
+  }
+  $('curse').hidden = !cursed;
+  if (cursed) setText('curse', 'POISON - ' + Math.ceil(player.poison) + 's - ' +
+    (G.online ? 'Shots at the Pharaoh hurt your team' : 'The Pharaoh is immune'));
   player.applyCamera(dt, weapon.recoil + swP, swY);
   if (G.shake > 0.01) {
     camera.position.x += (Math.random() - 0.5) * 0.25 * G.shake; camera.position.y += (Math.random() - 0.5) * 0.2 * G.shake; camera.position.z += (Math.random() - 0.5) * 0.25 * G.shake;
@@ -1337,6 +1359,7 @@ function frame() {
     default: break;
   }
   if (G.online) multiplayer.update(dt);
+  if (mummy.m) mummy.visions(player, G.T, dt);
   skyWildlife.update(G.mode === 'menu' ? G.T : G.survive, camera.position, G.online ? G.skyDeaths : undefined);
   renderer.clear();
   renderer.render(scene, camera);

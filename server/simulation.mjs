@@ -71,10 +71,14 @@ export class Simulation {
     this.villages = new DesertLife(scene, w, DESERT_PLAN, this.stones.nodes);
     this.mummy = new Mummy(scene, w, silent, silent, z);
     this.mummy.build(w.desert.great);
+    this.mummy.onPhase = () => this.send('notice', 'The arena expands. Evade the vortex!');
     this.mummy.onDefeat = (x, z) => {
-      this.send('notice', 'The Ancient Mummy has fallen');
+      this.send('notice', 'Everyone received the Eye of the Pharaoh. Q casts Singularity.');
+      for (const p of this.players.values()) {
+        p.inv.grantEye();
+        p.body.poison = 0;
+      }
       for (const [type, n] of [
-        ['eye', 1],
         ['seal', 1],
         ['bandage', 5],
         ['relic', 2],
@@ -163,6 +167,7 @@ export class Simulation {
         restorePlayer(this, p, this.saved.get(identity));
         for (const a of this.animals.records.values()) if (a.keeper === identity) a.owner = id;
       }
+      if (this.mummy.defeated) inv.grantEye();
       this.players.set(id, p);
       this.load(body.pos);
     }
@@ -214,6 +219,7 @@ export class Simulation {
       pos = body.pos;
     const valid = (i) => Number.isInteger(i) && i >= 0 && i < inv.size;
     if (kind === 'singularity' || kind === 'repulsion') {
+      if (kind === 'singularity' && !this.mummy.defeated) return;
       if (p.cast && this.time < p.cast.start + p.cast.duration) return;
       const camps = this.encounters.active.filter(g => g.kind === 'camp').map(g => g.system);
       const cast = castUltimate(body, inv, this.zombies, kind, camps, c => {
@@ -230,6 +236,7 @@ export class Simulation {
       if (!item.n) this.loot.delete(id);
     } else if (kind === 'drop' && valid(index) && inv.slots[index]) {
       const type = inv.slots[index].type;
+      if (type === 'eye' && inv.eye) return;
       this.drop(type, pos, inv.removeAt(index, all === true ? inv.slots[index].n : 1));
     } else if (kind === 'move' && valid(index) && valid(to)) inv.move(index, to);
     else if (kind === 'eatFlesh' || (kind === 'use' && valid(index) && inv.slots[index]?.type === 'flesh')) {
@@ -370,6 +377,7 @@ export class Simulation {
       }
     } else {
       this.animals.activeId = a.id;
+      this.animals.mount = p.mount ?? null;
       if (this.animals.ride(a, p.body)) {
         a.owner = a.rider = p.id;
         p.mount = a;
@@ -459,6 +467,13 @@ export class Simulation {
   applyHit(p, hit, baseDamage) {
     if (!hit) return;
     const damage = baseDamage * (1 + 0.3 * p.infection);
+    if (hit.mummy && p.body.poison > 0) {
+      const allies = [...this.players.values()].filter(q => q !== p && !q.offline && !q.down);
+      // Curse damage is shared once and ignores the friendly-fire setting.
+      for (const ally of allies) this.hurt(ally, damage * .5 / allies.length / this.factor);
+      this.send('notice', 'Hallucinating! Hits on the Pharaoh hurt your team.', p.id);
+      return;
+    }
     const result = hit.z ? this.zombies.damage(hit.z, damage, hit.zone) : hit.apply(damage);
     if (result?.killed) p.kills++;
     this.send('hit', { killed: !!result?.killed, zone: hit.zone }, p.id);
@@ -479,8 +494,9 @@ export class Simulation {
         this.send('notice', p.name + ' revived');
       } else if (p.down <= 0) {
         if (this.options.loss) {
-          for (const s of p.inv.slots) if (s) this.drop(s.type, b.pos, s.n);
+          for (const s of p.inv.slots) if (s && s.type !== 'eye') this.drop(s.type, b.pos, s.n);
           p.inv.clear();
+          if (this.mummy.defeated) p.inv.grantEye();
         }
         b.reset();
         p.down = p.revive = p.infection = 0;
@@ -500,7 +516,7 @@ export class Simulation {
       p.reload = 0;
     }
     if (p.flash) p.battery = Math.max(0, p.battery - dt * 0.32);
-    if (p.mount?.dead) p.mount = null;
+    if (p.mount?.dead) { p.mount.rider = null; p.mount = null; }
     if (p.grabbed && this.mummy.m) {
       const m = this.mummy.m,
         d = distance(b.pos, m);
@@ -523,6 +539,7 @@ export class Simulation {
       weatherSpeed:
         this.sky.sandState === 'active' ? 1 - 0.15 * this.world.desertWeight(b.pos.x, b.pos.z) : 1,
     });
+    this.mummy.influence(b, dt);
     this.load(b.pos);
   }
 
@@ -558,7 +575,7 @@ export class Simulation {
         if (spot) {
           const desert = w.desertWeight(x, cz) > 0.5;
           const e = z.spawn(
-            !desert && distance(b.pos, CAMP) > 100 ? 'twisted' : 'walker',
+            w.dominantBiome(spot.x, spot.z).id === 'wasteland' ? 'decayed' : !desert && distance(b.pos, CAMP) > 100 ? 'twisted' : 'walker',
             spot.x,
             spot.z,
             'ambient',
@@ -584,6 +601,7 @@ export class Simulation {
         const desert = w.desertWeight(spot.x, spot.z) > 0.5;
         let type = 'walker';
         if (i === 0 && this.wave % 5 === 0) type = 'giant';
+        else if (w.dominantBiome(spot.x, spot.z).id === 'wasteland') type = 'decayed';
         else if (this.wave >= 4 && (this.wave + i) % 4 === 0) type = 'sprinter';
         else if (this.wave >= 2 && (this.wave + i) % 2 === 0) type = 'runner';
         else if (!desert && this.wave >= 3) type = 'twisted';
@@ -652,7 +670,10 @@ export class Simulation {
     if (m) {
       const p = alive.find((q) => q.grabbed) ?? closest(alive, m);
       if (nearby(p.body.pos, m, radius)) {
-        this.mummy.onPlayerHit = (n) => this.hurt(p, n);
+        this.mummy.onPlayerHit = (n, kind) => {
+          if (m.phase === 2 && kind === 'bandage') this.mummy.poison(p.body);
+          this.hurt(p, n);
+        };
         this.mummy.onGrab = (projectile) => {
           p.grabbed = !!projectile;
         };
@@ -707,11 +728,16 @@ export class Simulation {
     const m = this.mummy.m;
     if (m && nearby(pos, m, radius))
       push('boss', 'mummy', {
-        ...pick(m, 'x y z yaw hp phase state actT t eye speed walk deadT'),
-        act: m.act ? pick(m.act, 'type dur done') : null,
+        defeated: this.mummy.defeated,
+        field: this.mummy.field,
+        actors: this.mummy.actors.map(({ m }) => ({
+          ...pick(m, 'x y z yaw hp phase state actT t eye speed walk deadT'),
+          act: m.act ? pick(m.act, 'type dur done') : null,
+        })),
       });
     this.encounters.frame(pos, push, radius);
     push('bag', p.id, {
+      eye: this.mummy.defeated,
       slots: p.inv.slots,
       ammo: p.ammo,
       stones: [...this.stones.active],
@@ -743,6 +769,7 @@ export class Simulation {
         teleported: !!p.teleported,
         serverTime: Date.now(),
         ...pick(p, 'infection kills down revive battery grabbed'),
+        poison: p.body.poison,
         stamina: p.body.stamina,
         skyDeaths: [...this.skyDeaths],
         exhausted: p.body.exhausted,

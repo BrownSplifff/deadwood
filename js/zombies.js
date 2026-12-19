@@ -9,6 +9,7 @@ export const ZCFG = {
   meleeRange: 1.65,
   types: {
     twisted: TWISTED,
+    decayed: { hp: 78, speed: 2.2, dmg: 18, atkDur: 1.3, turn: 3.7, pitch: .68, crawl: .58 },
     walker:   { hp: 100,  speed: 1.5, dmg: 14, atkDur: 1.15, turn: 4.5, pitch: 1,    crawl: 0.45 },
     runner:   { hp: 70,   speed: 4.0, dmg: 9,  atkDur: 0.75, turn: 8,   pitch: 1.35, crawl: 0.8 },
     sprinter: { hp: 60,   speed: 6.3, dmg: 8,  atkDur: 0.6,  turn: 10,  pitch: 1.6,  crawl: 1.0 },
@@ -105,8 +106,8 @@ export function buildModel(type, shadow, desert = false) {
   const brute = type === 'brute', civil = type === 'civil', giant = type === 'giant';
   const rig = brute ? models.zombie_brute : type === 'walker' ? models.zombie_walker :
     (type === 'runner' || type === 'sprinter') ? models.zombie_feral : null;
-  const skin = mat(type === 'twisted' ? 0x454540 : brute ? 0x8c8a7a : giant ? pick([0x9a9a8c, 0x8a8c80, 0xa49e90]) : civil ? pick(PALE) : desert ? pick(DSKIN) : pick(SKIN));
-  const shirt = mat(brute ? 0x3a3530 : desert ? pick(DCLOTH) : pick(SHIRT)), pants = mat(brute ? 0x2a2620 : desert ? pick(DCLOTH) : pick(PANTS));
+  const skin = mat(type === 'decayed' ? 0x869058 : type === 'twisted' ? 0x454540 : brute ? 0x8c8a7a : giant ? pick([0x9a9a8c, 0x8a8c80, 0xa49e90]) : civil ? pick(PALE) : desert ? pick(DSKIN) : pick(SKIN));
+  const shirt = mat(type === 'decayed' ? 0x514138 : brute ? 0x3a3530 : desert ? pick(DCLOTH) : pick(SHIRT)), pants = mat(brute ? 0x2a2620 : desert ? pick(DCLOTH) : pick(PANTS));
   const root = new THREE.Group();
   const model = new THREE.Group();
   root.add(model);
@@ -136,6 +137,17 @@ export function buildModel(type, shadow, desert = false) {
     const r = Math.random();
     if (r < 0.45) headP.add(mesh(GEO.hair, mat(pick(HAIR)), false));
     else if (r < 0.6) headP.add(mesh(GEO.hat, mat(pick(SHIRT)), false));
+  }
+  if (type === 'decayed') {
+    const wound = mesh(GEO.patch, mat(0x391619), false);
+    wound.scale.set(1.4, 1.3, 1); torso.add(wound);
+    for (let i = 0; i < 4; i++) {
+      const rib = mesh(GEO.patch, mat(0xc6b893), false);
+      rib.scale.set(.85 - i * .08, .1, 1);
+      rib.position.set(.01, .21 + i * .05, .02); rib.rotation.z = -.18;
+      torso.add(rib);
+    }
+    headP.rotation.z = .34;
   }
   const limbS = brute ? 1.6 : 1;
   const limb = (name, side, fallback, material, width) => {

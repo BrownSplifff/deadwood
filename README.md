@@ -386,33 +386,29 @@ A sack-hooded, apron-wearing giant with a machete. Found in ~40% of outer villag
 **40-damage machete chops** (1.5 s swing, 2.7 m reach). He never leaves his village (he gives up
 the chase if you get far enough away). Headshots ×3. Killing him drops 2 ammo boxes, a medkit and a battery.
 
-### The Ancient Mummy (heart of the Great Pyramid)
-A ~7.5 m bandaged pharaoh with a striped nemes headdress, gold collar and loose trailing bandages.
-**3600 health**, headshots ×3.
+### The Great Pyramid fight
 
-**Encounter.** It sits slumped on a giant throne. When you enter the central chamber it slowly
-raises its head, its eyes ignite, it rises and steps down, and its health bar appears.
+**Phase 1.** Three mummies defend a 19 m radius arena. Each has 420 HP, absorbs
+45% of incoming damage and deals 45% of normal attack damage. Headshots do triple
+damage. Defeat all three to release the Pharaoh.
 
-| Phase | Health | Movement | Attack interval | Attacks |
-|---|---|---|---|---|
-| 1 | 100–60% | 2.4 m/s | ~2.0 s | bandage projectile, melee |
-| 2 | 60–25% | 3.3 m/s | ~1.4 s | + bandage grab, + summon the dead |
-| 3 | < 25% | 4.2 m/s | ~0.9 s | + ground slam, double bandage volleys |
+**Phase 2.** The chamber lights up and the playable radius expands to 27 m.
+The Pharaoh has 2,400 HP and moves at up to 9.5 m/s. Watch for grabs, double
+bandage volleys, summons and shockwaves. Jump over the expanding slam ring.
+Singularity forms at the targeted player's position and pulls nearby players
+toward it for 4.2 seconds. Run clear of the centre before it collapses.
 
-It roars and staggers briefly when it changes phase.
+**Poison.** A phase-two bandage hit or getting caught inside the last five
+metres of the collapsing vortex causes six seconds of hallucinations and zero
+stamina. The two fallen sentinels reappear as illusions. Stop firing at the
+Pharaoh until the timer runs out. He takes no damage from poisoned attackers.
+Half of the attack damage is divided equally among the attacker's other living
+online teammates, even with friendly fire disabled. In solo play the hit is lost.
 
-| Attack | Warning | Effect |
-|---|---|---|
-| **Bandage projectile** | arm draws back (0.5 s) | a strip of cloth lashes out at 30 m/s, aimed ahead of you, up to 60 m. Pillars and walls block it. 14 damage. |
-| **Bandage grab** | both arms (0.7 s) | a thicker bandage at 34 m/s (up to 45 m). If it hits, you are **held** (can't move) for 1.7 s, dragged toward it at 6 m/s and take 18 damage. |
-| **Summon the dead** | arms raised, chant (1.1 s) | 2 sand zombies (3 in phase 3) claw out of the floor 6–14 m from you. Max 5 at a time, every 14 s at most. |
-| **Ground slam** (phase 3, when you are close) | arms raised (0.8 s) | a sand shockwave ring expands at 20 m/s out to 24 m: 30 damage when it reaches you, unless you are **in the air** (jump it) or out of range. |
-| **Melee swipe** | 0.42 s | 16 damage within reach. |
-
-**Defeat.** It drops to its knees and topples in a cloud of sand; all projectiles vanish and a
-banner announces its fall. It drops: **Eye of the Pharaoh** (unique relic), **Desert Seal**
-(completion item), 5 mummy bandages, 2 relics, 12 coins, 2 ammo boxes and a medkit. The defeat is
-permanent for the session (see §17).
+**Reward.** Everyone receives the Eye of the Pharaoh and unlocks Singularity
+with **Q**, including later arrivals in a cleared world. A full backpack does
+not block the power. **T** still casts Almighty Push. The Pharaoh also drops a
+Desert Seal, five bandages, two relics, twelve coins, two ammo boxes and a medkit.
 
 ---
 
@@ -479,33 +475,34 @@ rifle 70 m, sniper 120 m):
 
 ## 12. The world
 
-### Layout (4 km × 4 km)
+### Layout (4 km by 4 km)
 
-```
-        reserved sector                        border hills all around
-     (future biome, forest for now)
-               \                    /
-                \  HANGING WOODS   /
-                 ( THE DEADWOOD ) ------  THE ASHEN DESERT (east, 120°)
-                /  (500 m forest)  \
-               /                    \
-        reserved sector
-```
+The forest, desert and wasteland each occupy about a third of the map. The
+Hanging Woods form a belt around the central forest. The desert lies east,
+the larger forest extends southwest and the wasteland spreads northwest.
+It stays night, including after a sandstorm. Red moons and storms still cycle.
 
-- **The Deadwood** — a ~500 m forest around the campfire (forest edge ≈ 270 m from the campfire).
-- **The Hanging Woods** — a ~90 m belt surrounding the forest; you must cross it to leave.
-- **Outside the belt** the land is split into three 120° sectors: the **desert** (east) and two
-  **reserved sectors** (north-west, south-west) kept for future biomes. Until those exist they use
-  the forest generator, so they look like forest with villages.
-- Transitions are seamless: biome weights blend terrain height, ground colour, objects and
-  atmosphere across the belt and sector edges.
+### The Wastelands
 
-### The forest (and reserved sectors)
+Look for three ruined cities. Each has a 600 m street grid with broken
+high-rises, exposed floors, rusted cars and supplies near wrecks. The map
+shows streets and building footprints as you explore. Each city has a waystone.
+
+| City | X | Z |
+|---|---:|---:|
+| Cinder Junction | -600 | -600 |
+| Blackglass | -1400 | -1400 |
+| Saltworks | 300 | -1500 |
+
+Decayed zombies have exposed ribs, 78 base HP, 2.2 m/s walking speed and
+18 base damage. They use the existing roaming and wave spawn limits.
+
+### The forest
 - Sparse pine forest with denser patches, bushes, rocks, fallen logs, grass that follows you,
   clearings, dirt roads between villages, rivers with reeds and ponds.
 - **Forest camp:** campfire with embers, tent, seat logs, crates; the cabin nearby (table, bed,
   crate, lantern) — both hold supplies.
-- **Villages:** 31 in total — 3 small ones inside the forest, the rest scattered across the outer
+- **Villages:** Three small ones inside the forest, the rest scattered across the outer
   sectors. Each has 3–6 boarded-up houses (some with broken roofs) around a **well stuffed with
   bodies**, corpses, blood, owls on roofs, lanterns around the well and supplies inside the houses.
 - **Lanterns** on posts line the roads (one every ~34 m, alternating sides) and stand around wells

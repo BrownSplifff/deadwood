@@ -38,6 +38,19 @@ export class Minimap {
     g.beginPath(); g.rect(tx, tz, TILE, TILE); g.clip();
     g.strokeStyle = 'rgba(150,120,85,0.9)'; g.lineWidth = 1.5;
     for (const sg of w.pathsInChunk(cx, cz)) { g.beginPath(); g.moveTo(this.P(sg[0]), this.P(sg[1])); g.lineTo(this.P(sg[2]), this.P(sg[3])); g.stroke(); }
+    const block = w.cityBlocks.get(ci);
+    if (block) {
+      g.fillStyle = '#373338';
+      for (const offset of [0, 50]) {
+        g.fillRect(tx, this.P(z0 + offset) - 2, TILE, 4);
+        g.fillRect(this.P(x0 + offset) - 2, tz, 4, TILE);
+      }
+      g.fillStyle = '#927f73';
+      for (const b of block.towers)
+        g.fillRect(this.P(b.x - b.w / 2), this.P(b.z - b.d / 2), b.w * S, b.d * S);
+      g.fillStyle = '#c9804e';
+      for (const car of block.cars) g.fillRect(this.P(car.x), this.P(car.z), 1.4, 1.4);
+    }
     g.fillStyle = '#b09a78';
     for (const b of w.housesInChunk(cx, cz)) g.fillRect(this.P(b.x0), this.P(b.z0), (b.x1 - b.x0) * S, (b.z1 - b.z0) * S);
     for (const mk of (w.desert ? w.desert.mapMarks : [])) {

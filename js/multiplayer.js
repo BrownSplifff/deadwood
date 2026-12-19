@@ -611,7 +611,6 @@ export function setupMultiplayer(context) {
       const text = rows.join('\n');
       if (info.textContent !== text) info.textContent = text;
     }
-    state.animate(dt);
     const alpha = 1 - Math.exp(-15 * dt);
     for (const peer of peers.values()) {
       const { group, legs, target, yaw, prop, sword } = peer;
@@ -634,6 +633,7 @@ export function setupMultiplayer(context) {
       const angle = yaw - group.rotation.y;
       group.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
     }
+    state.animate(dt, peers);
   }
   return { leave, update, action, restore, reviveNear };
 }

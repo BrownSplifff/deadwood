@@ -18,7 +18,7 @@ export function climate(seconds, seed) {
               ? 'active'
               : 'fading',
     sandTime: sand < 385 ? 385 - sand : 510 - sand,
-    daylight: Math.max(0, -Math.cos((phase * Math.PI) / 600)),
+    daylight: 0,
     red: phase >= 1080,
   };
 }

@@ -31,6 +31,7 @@ export class Waystones {
     });
     plan.camps.forEach((p, i) => this.add(p.id, 'Ritual Camp ' + (i + 1), p.x - 26, p.z));
     plan.settlements.slice(0, 4).forEach((p, i) => this.add(p.id, 'Ruined Settlement ' + (i + 1), p.x - 29, p.z + 12));
+    for (const [i, city] of world.cities.entries()) this.add('city-' + i, city.name, city.x + 6, city.z + 6);
     this.add('pyramid', 'Great Pyramid Gate', plan.great.x - 174, plan.great.z + 18);
   }
   add(id, name, x, z) {
@@ -43,7 +44,7 @@ export class Waystones {
       if (Math.hypot(p.x - px, p.z - pz) > 0.2 || w.isWater(p.x, p.z) || w.inBuilding(p.x, p.z, 2) ||
           !safeBeside(w, p.x, p.z, 1, 3, 3.3)) continue;
       const y = w.hgt(p.x, p.z);
-      const biome = w.desertWeight(p.x, p.z) > 0.5 ? 'Ashen Desert' : w.ringWeight(p.x, p.z) > 0.5 ? 'Hanging Woods' : 'The Deadwood';
+      const biome = w.dominantBiome(p.x, p.z).id === 'wasteland' ? 'Wastelands' : w.desertWeight(p.x, p.z) > 0.5 ? 'Ashen Desert' : w.ringWeight(p.x, p.z) > 0.5 ? 'Hanging Woods' : 'The Deadwood';
       this.nodes.push({ id, name, biome, ...p, y });
       w.addWaystoneCollider(p.x, p.z, y);
       return;
