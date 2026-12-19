@@ -203,7 +203,9 @@ button.big { font-size: 19px; padding: 15px 22px; border-color: rgba(200,60,60,.
 }
 #save-status:empty { display: none; }
 #team { position: fixed; z-index: 4; left: 20px; top: 90px; padding: 10px 14px; background: #080f19aa; color: #dce6db; white-space: pre-line; font: 13px/1.6 system-ui; max-width: min(410px,55vw); overflow-wrap: anywhere; pointer-events:none; }
-#team-log { color: #ffcf9f; }
+#team-log { color: #ffcf9f; max-height: 16vh; overflow: hidden; }
+#team:has(#team-chat:not([hidden])) { background: #080f19ed; }
+#team:has(#team-chat:not([hidden])) #team-log { max-height: 30vh; overflow-y: auto; pointer-events: auto; }
 #team-chat { width: 100%; color: white; background: #111825; padding: 8px; pointer-events:auto; }
 #online { justify-content: safe center; padding: 20px; }
 #mp-form { margin: 0; gap: 7px; }

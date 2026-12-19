@@ -16,7 +16,7 @@
       window.deadwoodSeed = pending.seed;
   } catch {}
 </script>
-<div id="team" hidden><div id="team-info"></div><div id="team-log"></div><input id="team-chat" hidden maxlength="140" placeholder="Message · Enter to send"></div>
+<div id="team" hidden><div id="team-info"></div><div id="team-log" role="log"></div><input id="team-chat" hidden maxlength="140" aria-label="Team chat" autocomplete="off" placeholder="Enter send · Esc cancel · PgUp history"></div>
 
 <!-- ===== HUD ===== -->
 <div id="hud" class="hidden">
@@ -120,6 +120,8 @@
       <tr><td>Tab</td><td>Inventory (click select, right-click actions, drag to move)</td></tr>
       <tr><td>G</td><td>Drop selected item (inventory open)</td></tr>
       <tr><td>M</td><td>Expand map</td></tr>
+      <tr><td>1 2 3 on map</td><td>Teleport to a numbered teammate</td></tr>
+      <tr><td>Enter / Y</td><td>Team chat · Enter sends · Page Up shows history</td></tr>
       <tr><td>Shift (scoped)</td><td>Hold breath</td></tr>
       <tr><td>E</td><td>Collect supplies, use waystone, inspect animal, mount / dismount</td></tr>
       <tr><td>J</td><td>Inspect or manage nearby animal</td></tr>

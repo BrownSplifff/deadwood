@@ -153,13 +153,13 @@ export function replicas(context) {
       const then = history.get(data.seq);
       for (const key of history.keys()) if (key <= data.seq) history.delete(key);
       // A repeated acknowledgement has no new prediction to reconcile.
-      if (!then && !data.full && !G.down && G.mode === 'playing' &&
+      if (!then && !data.full && !data.teleported && !G.down && G.mode === 'playing' &&
           Math.hypot(self.x - player.pos.x, self.z - player.pos.z) <= 2) return;
       const lag = then ? 0.05 : Math.min(0.12, (G.ping || 0) / 2000 + 0.04);
       const dx = self.x + self.vx * lag - (then ?? player.pos).x,
         dz = self.z + self.vz * lag - (then ?? player.pos).z;
       const error = Math.hypot(dx, dz);
-      if (error > 2 || G.down || G.mode !== 'playing') {
+      if (data.teleported || error > 2 || G.down || G.mode !== 'playing') {
         history.clear();
         correctionX = correctionZ = 0;
         player.pos.set(self.x, self.y, self.z);

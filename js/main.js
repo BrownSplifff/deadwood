@@ -1389,7 +1389,7 @@ world.invalidateChunkData();
 desertLife = new DesertLife(scene, world, DESERT_PLAN, campaign.stones.nodes);
 applyQuality(settings.quality);
 $('btn-continue').onclick = () => campaign.continue();
-multiplayer = setupMultiplayer({scene,ultimates,G,world,player,startGame,showScreen,toMenu,keys,weapon,inventory,
+multiplayer = setupMultiplayer({scene,ultimates,G,world,player,minimap,startGame,showScreen,toMenu,keys,weapon,inventory,
   zombies,animals,mummy,railway,hanging,npcs,dogs,worms,supplies,addSupply,weather,campaign,applyQuality,settings,toast,SEED});
 campaign.refresh();
 resetGame();

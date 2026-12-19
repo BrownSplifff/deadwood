@@ -31,7 +31,9 @@ players need the same server address. A private room code admits anyone who
 has it, so share the code only with teammates. The room continues when the host
 leaves. Pausing your browser leaves your character exposed.
 
-- Press **Enter** for team chat. Use **Z**, **L**, **P**, **V** or **N** for enemy,
+- Press **Enter** or **Y** for team chat. **Enter** sends, **Esc** cancels, and **Page Up/Down** scrolls recent messages.
+- The corner map numbers your teammates. Press **M** for names, live HP and locations across the world. With the map open, press **1**, **2** or **3** to teleport beside that teammate. Dismount or break free first.
+- Use **Z**, **L**, **P**, **V** or **N** for enemy,
   loot, destination, danger or help markers.
 - Hold **E** within three metres for three seconds to revive a teammate. After
   25 seconds they respawn at their waystone or the forest–desert crossing. Six pieces of infected

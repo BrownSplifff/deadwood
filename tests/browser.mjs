@@ -144,6 +144,14 @@ try {
   await a.keyboard.press('1');
   await b.waitForFunction(() => !__dw.scene.getObjectByName('Teammate Ada').getObjectByName('EMBER BLADE').visible);
   console.log('Melee equip, swing and switch OK');
+  await a.waitForFunction(n => __dw.minimap.team.length === n, pages.length - 1);
+  assert.deepEqual(await a.evaluate(() => __dw.minimap.team.map(p => p.name)), full ? ['Bea', 'Cal', 'Dan'] : ['Bea']);
+  await a.keyboard.press('m');
+  await a.waitForFunction(() => __dw.minimap.big && document.querySelector('#team-info').textContent.includes('Teleport'));
+  await a.keyboard.press('1');
+  await a.waitForFunction(() => !__dw.minimap.big && document.querySelector('#team-log').textContent.includes('Teleported to Bea'));
+  await a.waitForFunction(() => __dw.player.pos.distanceTo(__dw.scene.getObjectByName('Teammate Bea').position) < 4.6);
+  console.log('Team map and teleport OK');
   if (full) {
     await Promise.all(pages.map((p) => p.waitForFunction(() => __dw.G.sky && __dw.campaign.seed === 712)));
     await a.keyboard.press('Enter');

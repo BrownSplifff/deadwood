@@ -263,6 +263,20 @@ export class Simulation {
     else if (kind === 'door') {
       const coach = this.rail.doorNear(pos);
       if (coach) this.rail.wake(coach);
+    } else if (kind === 'teleport') {
+      const target = this.players.get(id);
+      const tell = text => this.send('notice', text, p.id);
+      if (!target || target === p || target.offline) return tell('Teammate unavailable.');
+      if (p.mount || p.grabbed) return tell('Dismount or break free before teleporting.');
+      const { x, z } = target.body.pos;
+      const spot = safeBeside(this.world, x, z, 0.4);
+      if (!spot) return tell('No clear ground beside ' + target.name + '.');
+      body.pos.set(spot.x, spot.y, spot.z);
+      body.vx = body.vy = body.vz = 0;
+      body.onGround = true;
+      this.load(body.pos);
+      p.teleported = true;
+      tell('Teleported to ' + target.name + '.');
     } else if (kind === 'travel') {
       const origin = this.stones.near(body),
         dest = this.stones.nodes.find((s) => s.id === id);
@@ -712,8 +726,8 @@ export class Simulation {
     const team = players.map((q) => ({
       id: q.id,
       hp: Math.ceil(q.body.health),
-      x: Math.round(q.body.pos.x / 10) * 10,
-      z: Math.round(q.body.pos.z / 10) * 10,
+      x: Math.round(q.body.pos.x),
+      z: Math.round(q.body.pos.z),
     }));
     this.send(
       'frame',
@@ -726,6 +740,7 @@ export class Simulation {
         nextWave: this.nextWave,
         seq: p.seq,
         full: !!p.full,
+        teleported: !!p.teleported,
         serverTime: Date.now(),
         ...pick(p, 'infection kills down revive battery grabbed'),
         stamina: p.body.stamina,
@@ -735,5 +750,6 @@ export class Simulation {
       p.id,
     );
     p.full = false;
+    p.teleported = false;
   }
 }

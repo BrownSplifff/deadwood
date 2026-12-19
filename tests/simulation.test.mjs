@@ -65,6 +65,37 @@ test('an alerted dog turns back when its target leaves camp territory', () => {
   assert.ok(dog.x < 594);
 });
 
+test('team locations and HP reach distant players and teleport uses the server position', () => {
+  const frames = [];
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, (event, data, id) => {
+    if (event === 'frame' && id === 'a') frames.push(data);
+  });
+  for (const [slot, id] of ['a', 'b'].entries()) game.receive({ type: 'enter', id, slot, name: id });
+  const source = game.players.get('a'), target = game.players.get('b');
+  source.body.pos.set(900, 0, 900);
+  target.body.health = 37;
+  const players = [source, target];
+  game.frame(source, players);
+  assert.deepEqual(frames.at(-1).team[1], {
+    id: 'b', hp: 37, x: Math.round(target.body.pos.x), z: Math.round(target.body.pos.z),
+  });
+  const tp = id => game.receive({ id: 'a', type: 'action', data: { kind: 'teleport', id, x: 999 } });
+  tp('a');
+  tp('unknown');
+  target.offline = true;
+  tp('b');
+  assert.equal(source.body.pos.x, 900);
+  target.offline = false;
+  source.body.vx = 5;
+  tp('b');
+  assert.ok(source.body.pos.distanceTo(target.body.pos) < 5);
+  assert.equal(source.body.vx, 0);
+  game.frame(source, players);
+  assert.equal(frames.at(-1).teleported, true);
+  game.frame(source, players);
+  assert.equal(frames.at(-1).teleported, false);
+});
+
 test('new players start on sand about ten metres from the trees with four clear slots', () => {
   const weights = biomeWeights(SPAWN.x, SPAWN.z);
   assert.equal(weights.desert, 1);

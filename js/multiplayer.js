@@ -43,17 +43,27 @@ function avatar(name, id) {
   canvas.width = 512;
   canvas.height = 72;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#101820cc';
-  ctx.fillRect(0, 0, 512, 72);
-  ctx.fillStyle = 'white';
-  ctx.font = 'bold 40px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(name, 256, 50, 490);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
+  let lastHp;
+  function setHealth(health) {
+    const hp = Math.ceil(health);
+    if (hp === lastHp) return;
+    lastHp = hp;
+    ctx.clearRect(0, 0, 512, 72);
+    ctx.fillStyle = '#101820dd';
+    ctx.fillRect(0, 0, 512, 72);
+    ctx.fillStyle = hp ? 'white' : '#ff9283';
+    ctx.font = 'bold 38px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(name + ' · ' + (hp ? hp + ' HP' : 'DOWN'), 256, 46, 490);
+    ctx.fillStyle = hp > 30 ? '#73efbb' : '#ff9283';
+    ctx.fillRect(0, 62, 512 * hp / 100, 10);
+    label.material.map.needsUpdate = true;
+  }
   label.scale.set(2, 0.28, 1);
   label.position.y = 2.12;
   group.add(label);
-  return { group, legs, prop, sword, swing: 1, target: new THREE.Vector3(), yaw: 0 };
+  return { group, legs, prop, sword, setHealth, swing: 1, target: new THREE.Vector3(), yaw: 0 };
 }
 
 export function setupMultiplayer(context) {
@@ -61,6 +71,7 @@ export function setupMultiplayer(context) {
     scene,
     G,
     world,
+    minimap,
     player,
     startGame,
     showScreen,
@@ -119,10 +130,17 @@ export function setupMultiplayer(context) {
     marker,
     connected = false;
   const lines = [];
+  function showLog() {
+    log.textContent = (G.chat ? lines : lines.slice(-4)).join('\n');
+    log.scrollTop = log.scrollHeight;
+  }
   function notice(text) {
+    const reading = G.chat && log.scrollTop + log.clientHeight < log.scrollHeight - 2;
+    const offset = log.scrollTop;
     lines.push(text);
-    if (lines.length > 4) lines.shift();
-    log.textContent = lines.join('\n');
+    if (lines.length > 40) lines.shift();
+    showLog();
+    if (reading) log.scrollTop = offset;
   }
   function action(kind, extra = {}) {
     if (connected && G.online && !G.waiting) room.send('action', { kind, ...extra });
@@ -132,20 +150,39 @@ export function setupMultiplayer(context) {
     'keydown',
     (e) => {
       if (!G.online || G.mode !== 'playing') return;
-      if (G.chat || e.code === 'Enter') {
+      if (G.chat || e.code === 'Enter' || e.code === 'KeyY') {
         e.stopImmediatePropagation();
         if (!G.chat) {
+          e.preventDefault();
+          if (e.repeat) return;
           G.chat = true;
           chat.hidden = false;
+          showLog();
           chat.focus();
           for (const k in keys) keys[k] = false;
           G.mouseDown = G.adsHeld = false;
-        } else if (e.code === 'Enter' || e.code === 'Escape') {
+        } else if (e.code === 'PageUp' || e.code === 'PageDown') {
+          e.preventDefault();
+          log.scrollTop += log.clientHeight * (e.code === 'PageUp' ? -1 : 1);
+        } else if (!e.isComposing && (e.code === 'Enter' || e.code === 'Escape')) {
+          e.preventDefault();
+          if (e.repeat) return;
           if (e.code === 'Enter' && chat.value.trim() && connected) room.send('chat', chat.value);
           chat.value = '';
           chat.hidden = true;
           chat.blur();
           G.chat = false;
+          showLog();
+        }
+        return;
+      }
+      if (minimap.big && /^(Digit|Numpad)[123]$/.test(e.code)) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        const target = minimap.team[Number(e.code.at(-1)) - 1];
+        if (!e.repeat && target && connected && !G.waiting && !G.down) {
+          action('teleport', { id: target.id });
+          minimap.toggle();
         }
         return;
       }
@@ -185,6 +222,9 @@ export function setupMultiplayer(context) {
     room = roster = null;
     G.waiting = G.online = G.chat = connected = false;
     chat.hidden = team.hidden = true;
+    chat.value = '';
+    minimap.team = [];
+    info.textContent = '';
     document.getElementById('btn-restart').hidden = false;
     weapon.network = inventory.network = null;
     state.clear();
@@ -284,6 +324,7 @@ export function setupMultiplayer(context) {
         scene.add(peer.group);
       }
       const peer = peers.get(p.id);
+      peer.setHealth(p.health);
       peer.target.set(p.x, p.y, p.z);
       peer.vx = p.vx;
       peer.vz = p.vz;
@@ -452,6 +493,13 @@ export function setupMultiplayer(context) {
           context.ultimates.play(cast, Math.max(0, data.seconds - cast.start));
         }
         state.frame(data, joined.sessionId, (p) => receive({ updates: [p] }), remove);
+        minimap.team = (roster?.players ?? [])
+          .filter(m => m.online && m.id !== joined.sessionId)
+          .sort((a, b) => a.slot - b.slot)
+          .flatMap(m => {
+            const member = state.team.find(p => p.id === m.id);
+            return member ? [{ ...member, name: m.name }] : [];
+          });
       }
     });
     joined.onMessage('hit', (data) => weapon.hooks.onHit(data, data.zone));
@@ -503,6 +551,12 @@ export function setupMultiplayer(context) {
   }
   function update(dt) {
     const now = performance.now();
+    if (G.chat && G.mode !== 'playing') {
+      chat.blur();
+      chat.hidden = true;
+      G.chat = false;
+      showLog();
+    }
     if (connected) {
       const active = G.mode === 'playing' && !G.chat && !G.waiting && !G.down;
       const flags = [
@@ -546,20 +600,14 @@ export function setupMultiplayer(context) {
           ' · ' +
           (connected ? (G.ping ?? '…') + ' ms' : 'Reconnecting…'),
       ];
-      for (const p of state.team)
-        if (p.id !== room.sessionId) {
-          const peer = peers.get(p.id);
-          rows.push(
-            (roster.players.find((q) => q.id === p.id)?.name || 'Survivor') +
-              ' · ' +
-              p.hp +
-              ' HP · ' +
-              direction(peer?.target ?? p),
-          );
-        }
+      minimap.team.forEach((p, i) => {
+        const health = p.hp ? p.hp + ' HP' : 'DOWN';
+        rows.push('[' + (i + 1) + '] ' + p.name + ' · ' + health + ' · ' + direction(peers.get(p.id)?.target ?? p));
+      });
       if (marker?.until > now) rows.push(marker.name + ' · ' + marker.label + ' ' + direction(marker));
       if (G.waiting) rows.push('Synchronizing world…');
-      rows.push('Enter chat · Z enemy · L loot · P route · V danger · N help');
+      rows.push(minimap.big ? '1–3 Teleport to teammate · M Close map' : 'Enter Chat · M Map & teleport');
+      if (!minimap.big && !G.chat) rows.push('Z Enemy · L Loot · P Route · V Danger · N Help');
       const text = rows.join('\n');
       if (info.textContent !== text) info.textContent = text;
     }
