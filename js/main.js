@@ -347,6 +347,11 @@ function tryUltimate(kind) {
 }
 const hands = handControls(tryUltimate, () => G.mode === 'playing' && !document.hidden, lookAround);
 addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && (!$('controls').classList.contains('hidden') || !$('settings').classList.contains('hidden'))) {
+    e.preventDefault();
+    showScreen(G.mode === 'paused' ? 'pause' : 'menu');
+    return;
+  }
   if (G.mode === 'inventory') {
     if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') { e.preventDefault(); closeInventory(); }
     else if (e.code === 'KeyG' && invUI.sel >= 0) dropFromInventory(invUI.sel, false);
