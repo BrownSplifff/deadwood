@@ -34,8 +34,7 @@ export const BIOMES = {
   },
   wasteland: {
     id: 'wasteland', name: 'THE WASTELANDS', generator: 'wasteland', terrainSeg: 30,
-    atmosphere: { ...FOREST_ATMO, fogFarMul: 2.4, fogColor: 0x302931, hemi: 1.85,
-      moon: 2.5, stars: .55, mist: .65, grass: 0, darkSectors: .12 },
+    atmosphere: { fogFarMul: 3.2, fogNear: 30, fogColor: 0x301d3e, hemi: 1.55, moon: 2.7, exposure: 1.3, stars: 1, bigStars: 0.24, moonScale: 1.6, mist: 0, grass: 0, wind: 0.7, sand: 1, darkSectors: 0 },
   },
 };
 export const BOUNDARY = {

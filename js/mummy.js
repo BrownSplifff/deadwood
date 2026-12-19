@@ -2,9 +2,9 @@ import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, rayCapsuleT, raySphereT } from './util.js';
 
 // =====================================================================================
-//  THE ANCIENT MUMMY - desert boss, sitting on its throne in the heart of the Great Pyramid.
+//  THE ANCIENT MUMMY - desert boss, in the heart of the Great Pyramid.
 // Three armoured sentinels guard the Pharaoh.
-export const MCFG = { guardHp: 420, hp: 2400, scale: 4.1, headMul: 3, throne: 2.2 };
+export const MCFG = { guardHp: 420, hp: 2400, scale: 4.1, headMul: 3 };
 const S = MCFG.scale / 1.65;   // distance scale relative to the original design
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 
@@ -80,16 +80,16 @@ class Guardian {
     root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     root.scale.setScalar(s);
     this.scene.add(root);
-    const th = G.throne;
     this.G = G;
     this.m = {
       root, model, hips, torso, head, armL, armR, legL, legR, eyes, glow, waist,
-      x: G.x + th.lx, z: G.z + th.lz, y: G.F + 2.8 * MCFG.throne - 0.37 * MCFG.scale, yaw: -Math.PI / 4,
+      x: G.x, z: G.z, y: G.F, yaw: -Math.PI / 2,
       state: this.defeated ? 'gone' : 'dormant', t: 0, hp: MCFG.guardHp, phase: 1, cool: 3, act: null, actT: 0, eye: 0, speed: 0, walk: 0,
       summonCool: 6, hurtT: 0, deadT: 0, grab: null, slams: [],
     };
     if (this.defeated) root.visible = false;
-    this.pose(0, true);
+    this.pose(0);
+    this.place();
   }
   unload() {
     if (!this.m) return;
@@ -101,11 +101,11 @@ class Guardian {
     this.clearProjectiles();
     this.m = null;
   }
-  reset() { // new game: the boss sleeps on its throne again unless defeated this session
+  reset() { // new game: the guards reset again unless defeated this session
     if (this.m && this.G) { const G = this.G; this.unload(); this.build(G); }
   }
 
-  get active() { return this.m && (this.m.state === 'fight' || this.m.state === 'waking'); }
+  get active() { return this.m && this.m.state === 'fight'; }
 
   // ---------------------------------------------------------------- damage
   rayHit(o, d, maxT) {
@@ -123,7 +123,7 @@ class Guardian {
   damage(dmg) {
     const m = this.m;
     if (!m || m.hp <= 0 || m.state === 'gone') return { killed: false };
-    if (m.state === 'dormant') this.wake();
+    if (m.state === 'dormant') this.encounter.awaken();
     m.hp = Math.max(0, m.hp - dmg * (m.phase === 1 ? .55 : 1)); m.hurtT = 0.12;
     m.head.getWorldPosition(_a); this.fx.emit(_a, 8, 0xc8b890, 2.2, 0.6, null, 6);
     if (m.hp <= 0) { this.die(); return { killed: true }; }
@@ -133,7 +133,7 @@ class Guardian {
   wake() {
     const m = this.m;
     if (!m || m.state !== 'dormant') return;
-    m.state = 'waking'; m.t = 0;
+    m.state = 'fight'; m.eye = 1;
     m.head.getWorldPosition(_a); this.audio.mummyRoar(_a, true);
   }
   die() {
@@ -174,29 +174,11 @@ class Guardian {
   update(dt, t, player, alive) {
     const m = this.m;
     if (!m || m.state === 'gone') return;
-    const G = this.G, ch = G.chamber;
+    const G = this.G;
     const px = player.pos.x, pz = player.pos.z;
-    const inChamber = px > ch.x0 && px < ch.x1 && pz > ch.z0 && pz < ch.z1;
     const d = Math.hypot(px - m.x, pz - m.z);
     m.hurtT = Math.max(0, m.hurtT - dt);
-    if (m.state === 'dormant') {
-      if (inChamber && alive) this.wake();
-      this.pose(dt, true, t);
-      return;
-    }
-    if (m.state === 'waking') {
-      // slowly raises its head, eyes ignite, rises and steps down from the throne
-      m.t += dt;
-      m.eye = clamp((m.t - 1.0) / 1.0, 0, 1);
-      const k = clamp((m.t - 2.0) / 2.2, 0, 1);
-      m.x = G.x + lerp(G.throne.lx, 0, k);
-      m.z = G.z + lerp(G.throne.lz, 0, k);
-      m.y = lerp(G.F + 2.8 * MCFG.throne - 0.37 * MCFG.scale, G.F, smoothK(k));
-      this.pose(dt, k < 0.35, t, clamp(m.t / 1.6, 0, 1));
-      if (m.t > 4.4) { m.state = 'fight'; m.y = G.F; m.cool = 1.5; }
-      this.place();
-      return;
-    }
+    if (m.state === 'dormant') return;
     if (m.state === 'dying') {
       m.deadT += dt;
       const k = clamp(m.deadT / 3, 0, 1);
@@ -219,15 +201,15 @@ class Guardian {
     const toYaw = Math.atan2(px - m.x, pz - m.z);
     m.eye = 1;
     m.summonCool -= dt;
-    if (!alive) { m.act = null; this.pose(dt, false, t); this.place(); this.updateProjectiles(dt, player, false); return; }
+    if (!alive) { m.act = null; this.pose(dt, t); this.place(); this.updateProjectiles(dt, player, false); return; }
     if (m.act) this.runAction(dt, t, player, d, toYaw);
     else {
       m.cool -= dt;
       // Approach in separate lanes, then strafe while facing the player.
       const lane = this.lane || 0;
       const approach = Math.atan2(px - G.x, pz - G.z);
-      const offset = lane * 6 + 1.8 * Math.sin(t * .95 + lane);
-      const reach = m.phase === 1 ? 6 : 4;
+      const offset = lane * 5 + 1.8 * Math.sin(t * .95 + lane);
+      const reach = 4;
       const tx = px - Math.sin(approach) * reach + Math.cos(approach) * offset;
       const tz = pz - Math.cos(approach) * reach - Math.sin(approach) * offset;
       const travel = Math.hypot(tx - m.x, tz - m.z);
@@ -237,7 +219,7 @@ class Guardian {
       if (speed > 0) {
         m.x += (tx - m.x) / travel * speed * dt;
         m.z += (tz - m.z) / travel * speed * dt;
-        const limit = m.phase === 1 ? 18 : 25;
+        const limit = m.phase === 1 ? 24 : 25;
         const radius = Math.hypot(m.x - G.x, m.z - G.z);
         if (radius > limit) {
           m.x = G.x + (m.x - G.x) * limit / radius;
@@ -246,9 +228,9 @@ class Guardian {
         this.world.resolve(m, 1.5, m.y);
       }
       m.speed = damp(m.speed, speed, 6, dt);
-      if (m.cool <= 0 && this.canSee(player)) this.choose(d, player);
+      if (m.cool <= 0 && (m.phase === 2 || d < 3.4 * S) && this.canSee(player)) this.choose(d);
     }
-    this.pose(dt, false, t);
+    this.pose(dt, t);
     this.place();
     this.updateProjectiles(dt, player, alive);
     this.updateSlams(dt, player);
@@ -386,18 +368,9 @@ class Guardian {
     m.eyes.forEach((e) => e.material.color.setRGB(m.eye * 0.3, m.eye * 1.0, m.eye * 0.85));
     m.glow.material.opacity = m.eye * 0.9;
   }
-  pose(dt, seated, t = 0, headUp = 0) {
+  pose(dt, t = 0) {
     const m = this.m;
     this.applyEyes();
-    if (seated) { // slumped on the throne
-      m.model.position.y = -0.48; m.hips.rotation.x = 0;
-      m.legL.hp.rotation.set(-1.5, 0, 0.08); m.legR.hp.rotation.set(-1.5, 0, -0.08); m.legL.kn.rotation.x = 1.5; m.legR.kn.rotation.x = 1.5;
-      m.armL.sh.rotation.set(-1.25, 0, 0.1); m.armR.sh.rotation.set(-1.25, 0, -0.1); m.armL.el.rotation.x = -0.2; m.armR.el.rotation.x = -0.2;
-      m.torso.rotation.set(0.25 - headUp * 0.25, 0, 0);
-      m.head.rotation.set(0.75 * (1 - headUp) + Math.sin(t * 0.4) * 0.03, Math.sin(t * 0.25) * 0.05 * headUp, 0);
-      this.place();
-      return;
-    }
     m.model.position.y = damp(m.model.position.y, 0, 4, dt);
     m.walk += dt * (1 + m.speed * 2.2);
     const A = clamp(m.speed / 1.6, 0, 1), ph = m.walk;
@@ -426,7 +399,6 @@ class Guardian {
   }
 }
 function turn(a, b, max) { let d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + clamp(d, -max, max); }
-function smoothK(k) { return k * k * (3 - 2 * k); }
 
 // The party and solo game use the same encounter. Clients replay only poses
 // and spell effects, never rolling a second attack or awarding a second Eye.
@@ -455,7 +427,7 @@ export class Mummy extends Guardian {
       actor.lane = i ? 1 : -1;
       Object.assign(actor.m, { x: G.x - 4, y: G.F, z: G.z + actor.lane * 6, yaw: -Math.PI / 2 });
       actor.m.root.visible = !this.defeated;
-      actor.pose(0, false);
+      actor.pose(0);
       actor.place();
     });
     this.halo.position.set(G.x, G.F + .13, G.z);
@@ -469,7 +441,7 @@ export class Mummy extends Guardian {
     this.field = null;
     super.unload();
   }
-  get active() { return !this.paused && !this.defeated && this.actors.some(a => ['fight','waking'].includes(a.m?.state)); }
+  get active() { return !this.paused && !this.defeated && this.actors.some(a => a.m?.state === 'fight'); }
   inChamber(body) {
     if (!this.m) return false;
     const { x, y, z } = body.pos, c = this.G.chamber;
@@ -621,7 +593,7 @@ export class Mummy extends Guardian {
       m.yaw = angle;
       m.eye = 1;
       m.speed = 2;
-      a.pose(dt, false, t);
+      a.pose(dt, t);
       a.place();
     }
   }
@@ -645,7 +617,7 @@ export class Mummy extends Guardian {
       Object.assign(a.m, pose);
       a.m.root.visible = !this.defeated && !['gone','dead'].includes(state.state);
       if (!a.m.root.visible) return;
-      a.pose(dt, !i && state.state === 'dormant', t);
+      a.pose(dt, t);
       a.place();
     });
     this.refreshArena();

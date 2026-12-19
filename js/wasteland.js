@@ -1,5 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
 import { smoothstep } from './util.js';
+import { dressBlock } from './city-detail.js';
 
 export const cities = [
   { x: -600, z: -600, name: 'Cinder Junction' },
@@ -48,13 +49,15 @@ export function planCities(seeded, addBox, villageDist, chunkIdx) {
 
 const cube = new THREE.BoxGeometry();
 const wheel = new THREE.CylinderGeometry(.37, .37, .24, 10).rotateZ(Math.PI / 2);
+const tank = new THREE.CylinderGeometry(1,1,1,12);
+const tankRoof = new THREE.ConeGeometry(1,1,12);
 const concrete = [0x6c635c, 0x746b62, 0x535359, 0x654d40];
 const paint = [0x933c27, 0x706e5e, 0x34525c, 0x976332];
 const metal = 0x302b2c, glass = 0x15202a;
 
-// Two instanced batches per block, including facade damage and street debris.
+// Keep the city shells, steelwork, wrecks and debris in instanced batches.
 export function buildBlock(block, random, group, material) {
-  const boxes = [], wheels = [];
+  const boxes = [], wheels = [], tanks = [], roofs = [];
   const dummy = new THREE.Object3D();
   function part(x, y, z, w, h, d, color, yaw = 0, tilt = 0, batch = boxes) {
     dummy.position.set(x, 6 + y, z);
@@ -84,19 +87,6 @@ export function buildBlock(block, random, group, material) {
     const h = floors * 3.6, col = concrete[Math.floor(random() * concrete.length)];
     part(x, h / 2, z, w, h, d, col);
     for (const sign of [-1, 1]) {
-      for (let f = 0; f < floors; f++) {
-        const y = 1.9 + f * 3.6;
-        part(x, y, z + sign * d / 2, w - 1, 2.1, .18, glass);
-        part(x + sign * w / 2, y, z, .18, 2.1, d - 1, glass);
-        if (random() < .5) part(x + (random() - .5) * (w - 5), y, z + sign * d / 2, 2, 1.8, .21, 0xbd7543);
-        if (random() < .45) part(x + sign * w / 2, y, z, .25, 2.4, d * .5, metal);
-      }
-      for (let a = -2; a <= 2; a++) {
-        part(x + w * a / 5, h / 2, z + sign * d / 2, .68, h, .42, col);
-        part(x + sign * w / 2, h / 2, z + d * a / 5, .42, h, .68, col);
-      }
-      part(x, 1.45, z + sign * d / 2, 4.3, 2.9, .52, metal);
-      part(x, 3.2, z + sign * (d / 2 + 1), 6, .28, 2.7, 0x994529, 0, sign * .16);
       // Rusted fire escapes hanging off one side of the tower.
       for (let floor = 1; floor < Math.min(floors, 6); floor++) {
         const ex = x + sign * (w / 2 + 1.1), y = floor * 3.6;
@@ -107,16 +97,23 @@ export function buildBlock(block, random, group, material) {
         if (floor > 1) part(ex, y - 1.8, z, 1.2, .16, 5.7, metal, 0, floor % 2 ? .69 : -.69);
       }
     }
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 4; k++) {
       const bx = x + (random() - .5) * (w - 2), bz = z + (random() - .5) * (d - 2);
       const stump = .4 + random() * 5;
       part(bx, h + stump / 2, bz, 1.6, stump, 1.6, col);
       part(bx, h + stump, bz, .12, 3, .12, metal, 0, random() * .5);
     }
-    part(x - w / 5, h + 1.1, z, w * .48, .55, d * .94, col, 0, .16);
     // Torn upper storeys: broken floor plates, exposed columns and rebar.
     const corner = random() < .5 ? -1 : 1;
-    const levels = 1 + Math.floor(random() * 4);
+    const levels = floors > 6 && random() < .61 ? 1 + Math.floor(random() * 3) : 0;
+    if (!levels && random()<.43) {
+      const tx=x+w*.24,tz=z-d*.24;
+      for(const a of [-1,1])for(const b of [-1,1])
+        part(tx+1.2*a,h+1.16,tz+1.2*b,.18,2.32,.18,metal);
+      part(tx,h+4.25,tz,2.1,4.2,2.1,0x774638,0,0,tanks);
+      for(const y of [2.3,3.2,5.1,6.25])part(tx,h+y,tz,2.16,.13,2.16,metal,0,0,tanks);
+      part(tx,h+6.92,tz,2.39,1.25,2.39,0x47413a,0,0,roofs);
+    }
     for (let level = 0; level < levels; level++) {
       const width = w * (.8 - level * .15);
       const bx = x + corner * (w - width) / 2;
@@ -161,7 +158,8 @@ export function buildBlock(block, random, group, material) {
     for (let i = 0; i < 10; i++)
       piece(random() * 4 - 2, .1, 2.5 + random() * 2, .22, .09, .41, i % 2 ? metal : body, random());
   }
-  for (const [geo, parts] of [[cube, boxes], [wheel, wheels]]) {
+  const fungus = dressBlock(block, group, part);
+  for (const [geo, parts] of [[cube, boxes], [wheel, wheels], [tank,tanks], [tankRoof,roofs]]) {
     if (!parts.length) continue;
     const mesh = new THREE.InstancedMesh(geo, material, parts.length);
     parts.forEach(([matrix, color], i) => {
@@ -171,4 +169,5 @@ export function buildBlock(block, random, group, material) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  return fungus;
 }

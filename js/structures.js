@@ -1,6 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, smoothstep, mulberry32, mergeGeos, mergeUV } from './util.js';
 import { desertWeight } from './biomes.js';
+import { planGrove, dressCamp } from './cult-grove.js';
 
 // =====================================================================================
 //  Desert structures: the Great Pyramid (maze dungeon + boss chamber), small pyramids,
@@ -466,6 +467,7 @@ export function createDesert(ctx) {
   // ======================================================================== CAMPS
   for (const cp of plan.camps) {
     cp.F = hgt(cp.x, cp.z);
+    cp.grove = planGrove(cp,hgt,addStaticCircle);
     const R = mulberry32(cp.seed);
     addStaticCircle(cp.x, cp.z, 1.6, 1.0, 'rock');
     cp.tents = [];
@@ -619,6 +621,7 @@ export function createDesert(ctx) {
       add(new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, y, z), color);
     const ring = (r, width, color) =>
       add(new THREE.RingGeometry(r, r + width, 64).rotateX(-Math.PI / 2).translate(0, .035, 0), color);
+    dressCamp(cp,g,M.vc,box,add,hgt);
     ring(2.05, .12, ash);
     ring(2.24, .045, brass);
     ring(2.94, .075, brass);
@@ -667,6 +670,14 @@ export function createDesert(ctx) {
       box(.93, .04, .73, x, .59, z, 0x37281e);
     }
     for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2 + 0.9, r = 13.5 + (k % 2); parts.push({ geo: potGeo.clone().scale(1 + (k % 3) * 0.4, 1 + (k % 3) * 0.4, 1 + (k % 3) * 0.4).translate(Math.cos(a) * r, 0, Math.sin(a) * r), color: 0x8a4a2a }); }
+    const flames = [];
+    function candle(x,y,z,h) {
+      add(new THREE.CylinderGeometry(.055,.071,h,7).translate(x,y+h/2,z),ivory);
+      const flame = new THREE.Sprite(flameMat);
+      flame.position.set(x,y+h+.07,z);
+      flame.userData = {ph:x*7+z,candle:true};
+      g.add(flame); flames.push(flame);
+    }
     // ritual stone slab with a skull
     parts.push({ geo: new THREE.BoxGeometry(2.2, 0.7, 1.1).translate(0, 0.35, -6.4), color: 0x5a5248 }, { geo: new THREE.SphereGeometry(0.2, 7, 5).translate(0, 0.85, -6.4), color: 0xd8d0b8 });
     box(2.38, .11, 1.22, 0, .69, -6.4, ash);
@@ -678,13 +689,21 @@ export function createDesert(ctx) {
       add(new THREE.SphereGeometry(.058, 6, 4).translate(.081 * side, .90, -6.24), 0x190f13);
       for (let i = 0; i < 3; i++) {
         const x = side * (.59 + .19 * i), z = -6.5 + (i % 2) * .26, h = [.32, .19, .42][i];
-        add(new THREE.CylinderGeometry(.066, .08, h, 7).translate(x, .75 + h / 2, z), ivory);
-        add(new THREE.OctahedronGeometry(.049).scale(1, 2, 1).translate(x, .8 + h, z), 0xffaf36);
+        candle(x,.75,z,h);
+        candle(side*(1.25+i*.21),0,-5.55+i*.15,h*.85);
+        candle(side*(1.22+i*.17),0,1.43-i*.18,h*.77);
+      }
+      for (const z of [-6.03,-2.9,2.61]) {
+        const x = side*(z===-6.03 ? 1.79 : 2.47);
+        add(new THREE.CylinderGeometry(.19,.32,.48,8).translate(x,.24,z),ash);
+        add(new THREE.CylinderGeometry(.36,.16,.23,10).translate(x,.58,z),brass);
+        const f = new THREE.Sprite(flameMat);
+        f.position.set(x,.83,z); f.userData.ph=x+z;
+        g.add(f); flames.push(f);
       }
     }
     const m = new THREE.Mesh(mergeGeos(parts), M.vc); m.userData.own = true; m.castShadow = true; m.receiveShadow = true; g.add(m);
-    const flames = [];
-    for (let k = 0; k < 5; k++) { const f = new THREE.Sprite(flameMat); f.position.set((Math.random() - 0.5) * 0.5, 1.0 + k * 0.25, (Math.random() - 0.5) * 0.5); f.userData = { ph: Math.random() * 6, base: 2.4 - k * 0.3, bonfire: true }; g.add(f); flames.push(f); }
+    for (let k = 0; k < 4; k++) { const f = new THREE.Sprite(flameMat); f.position.set((Math.random() - 0.5) * 0.5, 1.0 + k * 0.25, (Math.random() - 0.5) * 0.5); f.userData = { ph: Math.random() * 6, base: 1.06 - k * 0.17, bonfire: true }; g.add(f); flames.push(f); }
     scene.add(g);
     return { g, flames };
   }
@@ -734,7 +753,7 @@ export function createDesert(ctx) {
         D.built.set(st.id, rec);
         if (D.onLoad) D.onLoad(st);
       } else if (b && d > freeR) {
-        const dispose = (g) => { scene.remove(g); g.traverse((o) => { if (o.userData.own) { o.geometry.dispose(); } }); };
+        const dispose = (g) => { scene.remove(g); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.userData.own) o.geometry.dispose(); }); };
         dispose(b.g); if (b.sections) for (const s of b.sections) dispose(s.g);
         D.built.delete(st.id);
         if (D.onUnload) D.onUnload(st);
@@ -763,7 +782,8 @@ export function createDesert(ctx) {
       const all = [...(b.flames || []), ...(b.sections ? b.sections.filter((s) => s.g.visible).flatMap((s) => s.flames) : [])];
       for (const f of all) {
         const u = f.userData, k = 0.85 + Math.sin(t * 13 + u.ph) * 0.1 + Math.random() * 0.08;
-        if (u.bonfire) { f.scale.set(u.base * k * 1.2, u.base * k * 1.8, 1); f.position.y = 0.6 + u.base * 0.5 * k; }
+        if (u.candle) { f.scale.set(.21*k,.38*k,1); continue; }
+        if (u.bonfire) { f.scale.set(u.base * k * 1.2, u.base * k * 1.8, 1); f.position.y = 0.4 + u.base * 0.5 * k; }
         else f.scale.set(0.7 * k, 1.0 * k, 1);
         if (!u.bonfire) { f.getWorldPosition(tmp); const dd = Math.hypot(tmp.x - px, tmp.z - pz); if (dd < 45) cands.push([dd, tmp.x, tmp.y, tmp.z]); }
       }
@@ -783,8 +803,13 @@ export function createDesert(ctx) {
     });
     // bonfire light: nearest camp
     let best = null, bd = 160;
-    for (const cp of plan.camps) { const d = near(cp, px, pz); if (d < bd) { bd = d; best = cp; } cp.glow.visible = d > 18 && d < 2200; }
-    if (best) { fireLight.position.set(best.x, best.F + 1.6, best.z); fireLight.intensity = 70 * (0.85 + Math.sin(t * 15) * 0.08 + Math.random() * 0.1); } else fireLight.intensity = 0;
+    for (const cp of plan.camps) {
+      const d = near(cp, px, pz);
+      if (d < bd) { bd = d; best = cp; }
+      cp.glow.visible = d > 29 && d < 2200;
+      if (cp.glow.visible) cp.glow.scale.setScalar(16*smoothstep(29,63,d));
+    }
+    if (best) { fireLight.position.set(best.x, best.F + 1.3, best.z); fireLight.intensity = 34 * (0.85 + Math.sin(t * 15) * 0.08 + Math.random() * 0.1); } else fireLight.intensity = 0;
     // dust floating in moonlight shafts
     if (gb) for (const s of gb.sections) if (s.g.visible) s.g.children.forEach((o) => {
       if (!o.userData.dust) return;

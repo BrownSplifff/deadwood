@@ -527,6 +527,7 @@ export class Simulation {
     }
     const mount = p.mount ? { ...SPECIES[p.mount.species], bonus: stats(p.mount).speed } : null;
     b.update(dt, p.keys, {
+      onToxicDamage: n => this.hurt(p, n),
       mount,
       canMove: !p.grabbed,
       aiming: p.ads && !GUNS[p.gun].melee,

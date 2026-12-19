@@ -434,7 +434,9 @@ test('all four pyramid entrances reveal moving guards before any damage', () => 
     p.body.pos.set(g.x + dx * 27, g.F, g.z + dz * 27);
     const start = p.body.pos.clone();
     const initial = boss.actors.map(a => a.m.root.position.clone());
-    for (let i = 0; i < 100; i++) game.step(.05);
+    game.step(.05);
+    assert.ok(boss.actors.every(a => a.m.state === 'fight' && a.m.y === g.F));
+    for (let i = 1; i < 100; i++) game.step(.05);
     assert.equal(p.body.health, 100);
     assert.ok(p.body.pos.distanceTo(start) < .1);
     for (const [i, a] of boss.actors.entries()) {
@@ -442,7 +444,10 @@ test('all four pyramid entrances reveal moving guards before any damage', () => 
       assert.ok(a.m.root.visible && a.canSee(p.body));
       assert.ok(a.m.root.position.distanceTo(initial[i]) > 1);
     }
-    for (let i = 0; i < 100; i++) game.step(.05);
+    for (let i = 0; i < 100; i++) {
+      game.step(.05);
+      assert.ok(boss.actors.every(a => !a.projs.length && (!a.m.act || a.m.act.type === 'melee')));
+    }
     for (const [i, a] of boss.actors.entries())
       for (const b of boss.actors.slice(i + 1))
         assert.ok(a.m.root.position.distanceTo(b.m.root.position) > 3.5);
@@ -452,4 +457,47 @@ test('all four pyramid entrances reveal moving guards before any damage', () => 
     assert.ok(boss.actors.every(a => !a.projs.length && !a.m.act));
     p.body.health = 100;
   }
+});
+
+test('shooting the visible sentinels triggers the Pharaoh on the final hit', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  game.receive({ type: 'enter', slot: 0, id: 'p', name: 'Scout' });
+  const p = game.players.get('p'), boss = game.mummy, g = boss.G;
+  p.body.pos.set(g.x + 26, g.F, g.z);
+  for (let i = 0; i < 50; i++) game.step(.05);
+  const origin = p.body.pos.clone();
+  origin.y += p.body.eyeH;
+  for (const [i, actor] of boss.actors.entries()) {
+    const dir = actor.m.head.getWorldPosition(origin.clone()).sub(origin).normalize();
+    const max = game.world.rayHit(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, 80);
+    for (let shot = 0; shot < 30 && actor.m.hp > 0 && boss.m.phase === 1; shot++) {
+      const hit = game.traceHit(p, origin, dir, Math.min(80, max));
+      assert.ok(hit?.mummy);
+      game.applyHit(p, hit, 40);
+    }
+    assert.equal(boss.m.phase, i === 2 ? 2 : 1);
+    if (i < 2) assert.equal(actor.m.hp, 0);
+  }
+  assert.equal(boss.actors.filter(a => a.m.root.visible).length, 1);
+  assert.ok(boss.m.root.visible && boss.active);
+});
+
+test('only submerged wasteland players take toxic water damage', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  game.receive({ id: 'wader', slot: 0, type: 'enter', name: 'Wader' });
+  game.step(0.05);
+  const p = game.players.get('wader');
+  const stand = (x, z) => {
+    p.body.pos.set(x, game.world.hgt(x, z), z);
+    for (let i = 0; i < 20; i++) game.move(p, 0.05, [p]);
+  };
+  assert.equal(game.world.isToxicWater(781, 1, -1610), false);
+  stand(781, -1610);
+  assert.equal(p.body.health, 92);
+  stand(-900, -1200);
+  assert.equal(p.body.inWater, false);
+  assert.equal(p.body.health, 92);
+  stand(95, -70);
+  assert.equal(p.body.inWater, true);
+  assert.equal(p.body.health, 92);
 });

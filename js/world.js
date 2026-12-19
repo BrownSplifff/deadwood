@@ -6,6 +6,7 @@ import { makeCorpse, makeHangedBody } from './zombies.js';
 import { SPAWN, biomeWeights, desertWeight, wasteWeight, ringWeight, trailDist, edgeDist, dominantBiome, atmosphereAt } from './biomes.js';
 export { SPAWN };
 import { planDesert, createDesert } from './structures.js';
+import { createDragons } from './dragons.js';
 
 // =====================================================================================
 //  DEADWOOD world: 4 km x 4 km, generated on demand in 100 m chunks around the player.
@@ -272,6 +273,88 @@ function waterNear(x, z, pad) {
 }
 const wet = (x, z, pad = 0) => hgt(x, z) < 0.35 + pad;
 
+// Use the same angular coordinates for the dome and the moving filaments.
+// Both rims meet at the ends of the arc, including past the side of the dome.
+const skyArc = `
+  const float arcEnd = 2.38;
+  float arcHeight(float x) {
+    return .085 + .255*x*(1.0-smoothstep(.92,2.63,x));
+  }
+  float arcSpan(float x) {
+    return max(.0, x*(1.0-smoothstep(.65,arcEnd,x)));
+  }
+`;
+
+// Each strip runs from the bright rim out into the sky. Its radius, speed
+// and apparent thickness change as the strip recedes toward the vanishing point.
+function skyStrands(time, weight, tint) {
+  const count = 192, random = mulberry32(5813);
+  const geo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2, 1, 1, 48));
+  const seeds = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    seeds.set([(i + random()) / count, random(), random(), i % 2 ? 1 : -1], i * 4);
+  }
+  geo.instanceCount = count;
+  geo.setAttribute('strand', new THREE.InstancedBufferAttribute(seeds, 4));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { skyTime: time, wasteSky: weight, skyTint: { value: tint } },
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      ${skyArc}
+      attribute vec4 strand;
+      uniform float skyTime;
+      varying vec4 flow;
+      void main() {
+        float u = position.y + .5;
+        float layer = strand.y, side = strand.w;
+        float age = fract(strand.x + skyTime * mix(.045, .10, layer));
+        float base = arcEnd * exp(-2.94 * age);
+        float span = arcSpan(base);
+        float angle = 6.28318 * strand.z + skyTime * .31;
+        float curve = sin(u * 3.14159);
+        float lift = side > 0.0 ? .65 : .28;
+        float x = base + span*(.24*u*u - side*.135*curve + .038*sin(angle+4.0*u)*u);
+        float y = arcHeight(x) + side*span*(.143 + lift*u*(.75+.45*strand.z));
+        vec2 right = vec2(-.749,.663);
+        vec2 forward = vec2(.663,.749);
+        float az = x-.47;
+        vec2 horiz = right*sin(az) + forward*cos(az);
+        vec3 ray = vec3(horiz.x*cos(y), sin(y), horiz.y*cos(y));
+        vec2 tangent = right*cos(az) - forward*sin(az);
+        float radius = 335.0 - layer*85.0 - curve*32.0 + age*28.0;
+        float width = .004 + (.003 + .006*layer*layer) * sqrt(span) * (.55+.45*curve);
+        vec3 p = ray*radius + vec3(tangent.x, -.25, tangent.y)*position.x*width*radius;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);
+        float fade = smoothstep(.0,.08,age)*(1.0-smoothstep(.74,1.0,age));
+        fade *= smoothstep(.0,.10,y)*(1.0-smoothstep(.52,1.0,u));
+        float pulse = u + skyTime*(.24+.21*layer) + strand.z;
+        flow = vec4(position.x, fade, pulse, layer);
+      }`,
+    fragmentShader: `
+      uniform float wasteSky;
+      uniform vec3 skyTint;
+      varying vec4 flow;
+      void main() {
+        float crossSection = abs(flow.x);
+        float blur = 1.0 + 3.0*pow(fwidth(flow.x), 2.0);
+        float thread = exp(-crossSection*crossSection*19.0/blur)/sqrt(blur);
+        float spark = exp(-14.0*abs(fract(flow.z)-.5));
+        vec3 col = mix(vec3(.26,.32,1.0), vec3(.94,.94,1.0), thread);
+        float glow = (.09 + .91*thread) * (1.0-crossSection*crossSection);
+        gl_FragColor = vec4(col*skyTint, wasteSky*flow.y*glow*(.13+.34*flow.w+.52*spark));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  material.forceSinglePass = true;
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.renderOrder = -2;
+  return mesh;
+}
+
 // ---------------------------------------------------------------- canvas textures
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -354,6 +437,106 @@ export function createWorld(scene) {
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     W.domeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+    {
+      const violet = new Float32Array(p.count*3);
+      const top = new THREE.Color(0x120a25), mid = new THREE.Color(0x382052), hor = new THREE.Color(0x301d3e), c = new THREE.Color();
+      for (let i = 0; i < p.count; i++) {
+        const h = clamp(p.getY(i) / 380, 0, 1);
+        if (h < 0.25) c.copy(hor).lerp(mid, h / 0.25); else c.copy(mid).lerp(top, (h - 0.25) / 0.75);
+        violet[i * 3] = c.r; violet[i * 3 + 1] = c.g; violet[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('violet', new THREE.BufferAttribute(violet, 3));
+    }
+    // Sample the sky in world directions so the curtains stay fixed as the camera turns.
+    const skyNoise = canvasTex(256, 256, (ctx, w, h) => {
+      const pix = ctx.createImageData(w,h), rand = mulberry32(508);
+      for (let i=0; i<pix.data.length; i+=4) {
+        pix.data[i] = rand()*255;
+        pix.data[i+3] = 255;
+      }
+      ctx.putImageData(pix,0,0);
+    });
+    skyNoise.colorSpace = THREE.NoColorSpace;
+    W.wasteSky = { value: 0 };
+    W.cultSky = { value: 0 };
+    W.ritual = { value: 0 };
+    W.skyTime = { value: 0 };
+    W.strands = skyStrands(W.skyTime, W.wasteSky, W.domeMat.color);
+    W.domeMat.onBeforeCompile = shader => {
+      shader.uniforms.skyTime = W.skyTime;
+      shader.uniforms.wasteSky = W.wasteSky;
+      shader.uniforms.cultSky = W.cultSky;
+      shader.uniforms.ritual = W.ritual;
+      shader.uniforms.skyNoise = { value: skyNoise };
+      shader.vertexShader = 'attribute vec3 violet; varying vec3 vViolet; varying vec3 skyRay;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = position; vViolet = violet;');
+      shader.fragmentShader = `
+        ${skyArc}
+        varying vec3 vViolet;
+        varying vec3 skyRay;
+        uniform float wasteSky;
+        uniform float cultSky;
+        uniform float ritual;
+        uniform float skyTime;
+        uniform sampler2D skyNoise;
+        float cloud(vec2 p) {
+          return texture2D(skyNoise,p).r*.52 + texture2D(skyNoise,p*2.1).r*.27
+            + texture2D(skyNoise,p*4.3).r*.14 + texture2D(skyNoise,p*8.7).r*.07;
+        }
+        vec3 curtains(vec3 d) {
+          float x = atan(dot(d.xz,vec2(-.749,.663)),dot(d.xz,vec2(.663,.749))) + .47;
+          float y = asin(clamp(d.y,-1.,1.));
+          float haze = cloud(d.xy*.037+d.z*.019+skyTime*vec2(-.0011,.0008));
+          float span = max(.018,arcSpan(x));
+          float t = (y-arcHeight(x))/span;
+          // Equal steps in log space shrink the clouds as they travel inward.
+          float inward = log(max(.06,x)) + .155*skyTime;
+          float dust = cloud(vec2(inward*.048,t*.17));
+          float width = abs(t + .035*(dust-.5));
+          float power = smoothstep(.0,.24,x)*(1.-smoothstep(arcEnd-.22,arcEnd,x))
+            *smoothstep(-.04,.09,d.y);
+          vec3 glow = vec3(.047,.024,.115)*haze*smoothstep(.0,.27,d.y);
+          // Warm, striated light inside the cool outer arcs.
+          float streak = cloud(vec2((inward+.076*skyTime)*.024,t*.48));
+          float band = abs(t + .035 + .024*(dust-.5));
+          vec3 core = vec3(.76,.135,.025)*exp(-band*10.)*(.22+2.1*dust*dust);
+          core += vec3(1.45,.68,.105)*exp(-band*21.)*(.22+1.65*streak*streak);
+          core += vec3(1.25,.73,.21)*exp(-abs(t+.096)*180.)*dust;
+          core += vec3(2.2,1.35,.36)*smoothstep(.56,.85,dust)*exp(-width*12.);
+          float edge = width-.147;
+          float bend = x + sign(t)*(.27*sqrt(abs(edge))-.15*edge)
+            + .021*sin(12.*x+4.*edge) + .006*(dust-.5);
+          float drift = log(max(.06,bend));
+          float thread = texture2D(skyNoise,vec2(drift*.42+skyTime*.045,.3)).r;
+          float veil = texture2D(skyNoise,vec2(drift*.135+skyTime*.012,.7)).r;
+          float rays = (.14+pow(thread,5.)*.85)*(.32+veil);
+          vec3 blue = vec3(.105,.135,.58)*exp(-abs(edge)*32.)*(.35+dust);
+          blue += vec3(.27,.29,.7)*rays*smoothstep(-.018,.016,edge)*exp(-max(edge,0.)*2.9);
+          return glow + power*(core+blue)*(.28+.95*smoothstep(.08,1.15,x));
+        }
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        if (wasteSky > 0.0) {
+          vec3 dir = normalize(skyRay);
+          vec3 violet = vViolet * (.13+.87*smoothstep(.0,.23,dir.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse*(violet+curtains(dir)), wasteSky);
+        }
+        if (cultSky > 0.0) {
+          vec3 ray = normalize(skyRay);
+          vec2 uv = ray.xz / (.48 + max(ray.y,0.0));
+          float smoke = cloud(uv*.04 + vec2(skyTime*.00065,0.0));
+          smoke = smoothstep(.16,.83,smoke*.62 + cloud(uv*.013)*.38);
+          float sun = distance(ray,normalize(vec3(-.33,.23,-1.0)));
+          vec3 rust = mix(vec3(.095,.007,.009), vec3(.53,.077,.034),smoke);
+          rust *= .12+.88*smoothstep(.0,.22,ray.y)*(1.-smoothstep(.21,.95,ray.y));
+          rust += vec3(.86,.31,.23)*exp(-sun*11.)*(.32+smoke);
+          rust += vec3(1.7,.89,.56)*(1.-smoothstep(.023,.049,sun));
+          rust *= vec3(.61,.53,.61) * mix(vec3(1.),vec3(.15,.042,.052),ritual);
+          rust *= 1.0-ritual*smoothstep(.08,.56,ray.y)*.91;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse*rust,cultSky);
+        }
+      `);
+    };
     const dome = new THREE.Mesh(g, W.domeMat); dome.renderOrder = -10;
     const n = 450, sp = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
@@ -398,10 +581,31 @@ export function createWorld(scene) {
     const redSpr = new THREE.Sprite(W.redMoonMat);
     redSpr.scale.set(210, 210, 1); redSpr.position.copy(redDir).multiplyScalar(335);
     redSpr.renderOrder = -1;
-    W.sky = new THREE.Group(); W.sky.add(dome, stars, moonSpr, redSpr);
+    W.sky = new THREE.Group(); W.sky.add(dome, stars, moonSpr, redSpr, W.strands);
     scene.add(W.sky);
   }
   const waterMat = new THREE.MeshPhongMaterial({ color: 0x0a1820, specular: 0x6a7a90, shininess: 90 });
+  const toxicMat = new THREE.MeshPhongMaterial({
+    color: 0x478522, emissive: 0x22500b, specular: 0xb4ef75, shininess: 65,
+  });
+  toxicMat.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec2 waterXZ;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nwaterXZ = position.xz;');
+    shader.fragmentShader = 'varying vec2 waterXZ;\n' + shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        vec2 q = waterXZ;
+        float swell = sin(1.8*q.x + 2.1*sin(q.y)) + cos(3.1*q.y + sin(q.x));
+        float film = sin(7.0*q.y + 2.5*swell + sin(q.x*5.0)) + sin(4.0*q.x - 3.0*q.y + swell);
+        float foam = smoothstep(1.38,1.97,film);
+        diffuseColor.rgb *= .45 + .17*swell + .16*film;
+        totalEmissiveRadiance *= .46 + .18*swell + .12*film;
+        totalEmissiveRadiance += vec3(.14,.32,.012)*foam;
+      `);
+  };
+  // Match the water mesh's four-metre cells at biome boundaries.
+  const toxicCell = (x, z) => wasteWeight(Math.floor(x / 4)*4+2, Math.floor(z / 4)*4+2) >= .5;
+  W.isToxicWater = (x, y, z) => y < WATER_Y && toxicCell(x,z) && W.isWater(x,z);
   W.isWater = (x, z) => hgt(x, z) < WATER_Y - 0.15;
 
   // ------------------------------------------------------------ collision: circles live in chunk data, boxes (houses) are global
@@ -1063,6 +1267,14 @@ export function createWorld(scene) {
       tc2.copy(C.sandLow).lerp(C.sandHigh, clamp((h - 3) / 14 + (hash2(x * 1.7, z * 1.7) - 0.5) * 0.18, 0, 1));
       if (pd < 3.5) tc2.lerp(C.sandPath, 0.75 * (1 - smoothstep(1.5, 3.5, pd)));
       out.lerp(tc2, dw);
+      for (const camp of DESERT_PLAN.camps) {
+        const dx=x-camp.x, dz=z-camp.z, r2=dx*dx+dz*dz;
+        if (r2 < 36*36) {
+          const soil = tc2.setHex(0x482827).multiplyScalar(.48+.87*n);
+          out.lerp(soil,1-smoothstep(19,36,Math.sqrt(r2)));
+          break;
+        }
+      }
     }
     const waste = wasteWeight(x, z);
     if (waste > 0) out.lerp(tc2.setHex(0x605953).multiplyScalar(.65 + .45 * n), waste);
@@ -1115,18 +1327,23 @@ export function createWorld(scene) {
     return m;
   }
   function buildWater(cx, cz) {
-    const cs = 4, n = CH / cs, x0 = -HALF + cx * CH, z0 = -HALF + cz * CH, pos = [];
+    const cs = 4, n = CH / cs, x0 = -HALF + cx * CH, z0 = -HALF + cz * CH, pos = [], toxic = [];
     if (!waterNear(x0 + CH / 2, z0 + CH / 2, 90)) return null;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const xa = x0 + i * cs, za = z0 + j * cs, xb = xa + cs, zb = za + cs;
       if (Math.min(hgt(xa, za), hgt(xb, za), hgt(xa, zb), hgt(xb, zb), hgt(xa + cs / 2, za + cs / 2)) > WATER_Y + 0.05) continue;
-      pos.push(xa, WATER_Y, za, xa, WATER_Y, zb, xb, WATER_Y, zb, xa, WATER_Y, za, xb, WATER_Y, zb, xb, WATER_Y, za);
+      const vertices = toxicCell(xa,za) ? toxic : pos;
+      vertices.push(xa, WATER_Y, za, xa, WATER_Y, zb, xb, WATER_Y, zb, xa, WATER_Y, za, xb, WATER_Y, zb, xb, WATER_Y, za);
     }
-    if (!pos.length) return null;
+    if (!pos.length && !toxic.length) return null;
+    const cleanCount = pos.length / 3;
+    pos.push(...toxic);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    if (cleanCount) g.addGroup(0, cleanCount, 0);
+    if (toxic.length) g.addGroup(cleanCount, toxic.length / 3, 1);
     const nr = new Float32Array(pos.length); for (let i = 1; i < nr.length; i += 3) nr[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, waterMat); m.userData.own = true;
+    const m = new THREE.Mesh(g, [waterMat, toxicMat]); m.userData.own = true;
     return m;
   }
   function buildHouseMesh(h) {
@@ -1214,7 +1431,10 @@ export function createWorld(scene) {
   W.owlSpots = [];
   W.lodNear = 30; W.lodFar = 90;
   let lodX = 1e9, lodZ = 1e9, lodF = 0;
-  function refreshLOD(ch) { for (const L of ch.lods) refreshOne(L); }
+  function refreshLOD(ch) {
+    for (const L of ch.lods) refreshOne(L);
+    ch.fungus?.userData.updateRange(lodX,lodZ);
+  }
   function refreshOne(L) {
     const nr2 = W.lodNear * W.lodNear, fr2 = W.lodFar * W.lodFar;
     const na = L.near.instanceMatrix.array, fa = L.far.instanceMatrix.array, nc = L.near.instanceColor.array, fc = L.far.instanceColor.array;
@@ -1242,7 +1462,7 @@ export function createWorld(scene) {
     g.add(buildTerrain(cx, cz));
     const wm = buildWater(cx, cz); if (wm) g.add(wm);
     const block = cityBlocks.get(ci);
-    if (block) buildBlock(block, seeded(cx, cz, 884), g, cityMat);
+    const fungus = block && buildBlock(block, seeded(cx, cz, 884), g, cityMat);
     const frac = W.treeFrac;
     const add = (m) => { if (m) g.add(m); };
     // trees and dead trees: matrices are stored, and re-split every few metres into a full-detail
@@ -1351,7 +1571,7 @@ export function createWorld(scene) {
     }
     g.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.castShadow && !W.shadows) o.castShadow = false; });
     scene.add(g);
-    const rec = { g, swings, hangingLanterns, lods, cd: D };
+    const rec = { g, swings, hangingLanterns, lods, fungus, cd: D };
     W.loaded.set(ci, rec);
     refreshLOD(rec);
     for (const o of D.owl) { o.ci = ci; W.owlSpots.push(o); }
@@ -1570,9 +1790,17 @@ export function createWorld(scene) {
   };
 
   // ------------------------------------------------------------ per-frame
+  const cultMist = new THREE.Color(0xde5737);
+  let updateDragons;
   W.update = (dt, t, px, py, pz, dark = 0) => {
     W.time = t;
+    W.skyTime.value = t;
+    W.strands.visible = W.wasteSky.value > 0;
     W.sky.position.set(px, py, pz);
+    if (W.wasteSky.value > 0 && !updateDragons) {
+      updateDragons = createDragons(W.sky, W.wasteSky, W.domeMat.color);
+    }
+    updateDragons?.(t);
     moon.target.position.set(px, py, pz);
     moon.position.set(px + moonDir.x * 120, py + moonDir.y * 120, pz + moonDir.z * 120);
     redMoon.target.position.set(px, py, pz); redMoon.position.set(px + redDir.x * 120, py + redDir.y * 120, pz + redDir.z * 120);
@@ -1599,8 +1827,14 @@ export function createWorld(scene) {
       }
       u.x += Math.cos(u.drift) * 0.5 * dt; u.z += Math.sin(u.drift) * 0.5 * dt;
       u.a = Math.min(1, u.a + dt * 0.25);
-      s.position.set(u.x, u.y, u.z);
-      s.material.opacity = u.base * u.a * smoothstep(2, 9, d) * (0.7 + dark * 0.6);
+      const cult = W.cultSky.value;
+      // Keep the soft lower edge above the soil instead of clipping the
+      // middle of a mist sprite against the flat ritual clearing.
+      const low = cult ? hgt(u.x,u.z)+1.04 : u.y;
+      s.position.set(u.x, lerp(u.y,low,cult), u.z);
+      s.scale.y = 7-5*cult;
+      s.material.color.setHex(0x8a98b8).lerp(cultMist,cult);
+      s.material.opacity = u.base * u.a * smoothstep(2, 9, d) * (0.7 + dark * 0.6 + cult*.65);
     }
     const fl = 0.85 + Math.sin(t * 17) * 0.08 + Math.sin(t * 7.3) * 0.1 + (Math.random() - 0.5) * 0.12;
     W.fireLight.intensity = 55 * fl;

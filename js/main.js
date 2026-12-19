@@ -274,12 +274,13 @@ $('btn-death-menu').onclick = toMenu;
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if (locked) { if (G.mode === 'starting' || G.mode === 'paused') enterPlaying(); }
+  if (locked) { if (G.mode === 'starting' || G.mode === 'paused' || G.mode === 'inventory-return') enterPlaying(); }
   else if (G.mode === 'playing') pauseGame();
   else if (G.mode === 'starting') { G.mode = G.online ? 'paused' : 'menu'; showScreen(G.online ? 'pause' : 'menu'); }
 });
 document.addEventListener('pointerlockerror', () => {
   if (G.mode === 'starting') { G.mode = G.online ? 'paused' : 'menu'; showScreen(G.online ? 'pause' : 'menu'); }
+  else if (G.mode === 'inventory-return') { G.mode = 'inventory'; invUI.open(); }
   else if (G.mode === 'paused') showScreen('pause');
 });
 addEventListener('blur', () => { if (G.mode === 'playing' && !G.noLock) pauseGame(); });
@@ -353,15 +354,15 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (G.mode === 'inventory') {
-    if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') { e.preventDefault(); closeInventory(); }
+    if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') { e.preventDefault(); if (!e.repeat) closeInventory(); }
     else if (e.code === 'KeyG' && invUI.sel >= 0) dropFromInventory(invUI.sel, false);
     return;
   }
   if (G.mode === 'world-panel' && e.code === 'Escape' && !campaign.busy) { closeWorldPanel(); return; }
   if (G.mode !== 'playing') return;
   if (G.online && (G.down || G.waiting)) return;
-  if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !G.transformT) openInventory(); return; }
-  if (e.code === 'Space' || e.code.startsWith('Control') || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); if (!e.repeat && !G.transformT) openInventory(); return; }
+  if (e.code === 'Space' || e.code.startsWith('Control') || e.code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
   switch (e.code) {
@@ -727,6 +728,9 @@ function updateAmbient(dt) {
   }
 }
 const DARKC = new THREE.Color(0x020306);
+const ritualFog = new THREE.Color(0x661c18);
+const ritualHemi = new THREE.Color(0xe06a52);
+const ritualMoon = new THREE.Color(0xff6643);
 const ATM = {};
 let bigStars = null, sandFx = null;
 function initDesertSky() {
@@ -782,6 +786,14 @@ function updateAtmosphere(dt) {
   const inside = world.desert.inside;
   G.indoor = damp(G.indoor, inside ? inside.k : 0, 3, dt);
   const A = world.atmosphereAt(px, pz, G.indoor, ATM);   // blended biome atmosphere config
+  let campDistance = Infinity;
+  for (const cp of DESERT_PLAN.camps) campDistance = Math.min(campDistance, Math.hypot(cp.x-px,cp.z-pz));
+  const cult = 1-THREE.MathUtils.smoothstep(campDistance,17,46);
+  world.cultSky.value = cult;
+  const ritual = 1-THREE.MathUtils.smoothstep(campDistance,6,18);
+  world.ritual.value = ritual;
+  world.hemi.color.setHex(0x7a9ae0).lerp(ritualHemi,cult);
+  world.moon.color.setHex(0xb4caff).lerp(ritualMoon,cult);
   G.ringW = A.weights.hanging; G.desertW = A.weights.desert;
   const target = world.darkness(px, pz) * A.darkSectors;
   G.dark = damp(G.dark, target, 0.7, dt);
@@ -797,7 +809,16 @@ function updateAtmosphere(dt) {
   world.starMat.opacity = A.stars * (1 - k) * (1 - G.indoor);
   bigStars.material.opacity = A.bigStars * (1 - k) * (1 - G.indoor);
   world.moonMat.opacity = (1 - k) * (1 - G.indoor);
-  world.redMoonMat.opacity = world.moonMat.opacity;
+  world.wasteSky.value = A.weights.wasteland;
+  world.redMoonMat.opacity = world.moonMat.opacity * (1 - world.wasteSky.value);
+  if (cult > 0) {
+    scene.fog.color.lerp(ritualFog,cult);
+    scene.fog.near = lerp(scene.fog.near,2,cult);
+    scene.fog.far = lerp(scene.fog.far,39-10*ritual,cult);
+    world.hemi.intensity *= 1-.46*cult-.35*ritual;
+    world.moon.intensity *= 1-.58*cult-.31*ritual;
+    for (const mat of [world.starMat,bigStars.material,world.moonMat,world.redMoonMat]) mat.opacity *= 1-cult;
+  }
   world.redMoon.intensity = 0.4 * (A.moon / 2) * (1 - k) * (1 - G.indoor);
   world.sky.children[2].scale.set(70 * A.moonScale, 70 * A.moonScale, 1);
   renderer.toneMappingExposure = A.exposure;
@@ -816,12 +837,12 @@ function updateAtmosphere(dt) {
   world.setRainTint(weather.rain);
   world.viewDist = clamp(Math.round(scene.fog.far / 20) * 20, 40, 330);
   zombies.farDist = Math.max(40, scene.fog.far);
-  world.mistCount = Math.min(30, Math.round(q.mist * A.mist * (1 + weather.rain * 0.55)));
+  world.mistCount = Math.min(30, Math.round(q.mist * A.mist * (1 + weather.rain * 0.55) + 28*cult));
   const desert = A.weights.desert;
   const river = clamp((32 - riverDist(px, pz)) / 23, 0, 1) * (1 - desert) * (G.weatherShelter ? 0.18 : 1);
   audio.setDark(k);
   audio.setOutdoorAmbience(A.wind * (G.weatherShelter ? 0.23 : 1), river, desert * (G.weatherShelter ? 0 : 1));
-  updateSand(dt, G.weatherShelter ? 0 : Math.max(A.sand, weather.sand));
+  updateSand(dt, G.weatherShelter ? 0 : Math.max(A.sand*(1-cult), weather.sand));
   // announce biome changes
   const b = world.dominantBiome(px, pz);
   if (b.id !== G.biome) {
@@ -836,10 +857,10 @@ function updateAtmosphere(dt) {
 function damagePlayer(dmg, kind = 'zombie') {
   if (G.online) return;
   if (G.mode !== 'playing' || G.transformT) return;
-  G.cause = { worm: 'Devoured by a sand worm', dog: 'Mauled by infected dogs', acid: 'Dissolved by acid', mummy: 'Torn apart by the Ancient Mummy', slam: 'Crushed by the Ancient Mummy', grab: 'Strangled by bandages', bandage: 'Lashed by the Ancient Mummy', cultist: 'Sacrificed by cultists', cultistMagic: 'Struck down by cultist magic' }[kind] || 'Killed by the dead';
+  G.cause = { toxic: 'Poisoned by toxic water', worm: 'Devoured by a sand worm', dog: 'Mauled by infected dogs', acid: 'Dissolved by acid', mummy: 'Torn apart by the Ancient Mummy', slam: 'Crushed by the Ancient Mummy', grab: 'Strangled by bandages', bandage: 'Lashed by the Ancient Mummy', cultist: 'Sacrificed by cultists', cultistMagic: 'Struck down by cultist magic' }[kind] || 'Killed by the dead';
   G.lastDamage = G.survive;
   if (animals.mount && ['worm', 'dog', 'acid'].includes(kind)) damageCompanion(dmg * 0.75);
-  if (kind === 'acid') G.acidFlash = 1;
+  if (kind === 'acid' || kind === 'toxic') G.acidFlash = 1;
   player.health -= dmg;
   G.dmgFlash = Math.min(1.4, dmg / 14);
   audio.hurt();
@@ -905,7 +926,7 @@ function updateHud(dt) {
   setText('a-hint', h); $('a-hint').classList.toggle('show', !!h);
   setText('fl-state', G.battery <= 0 ? 'DEAD' : G.flashOn ? 'ON' : 'OFF');
   const wz = worms.zoneAt(player.pos.x, player.pos.z);
-  setText('posture', (wz && !wz.dead ? 'TREMOR ' + Math.min(100, Math.round((wz.meter / 30) * 100)) + '% · WORMS ' + worms.remaining(wz) + '  ' : '') + (player.sitting ? 'SITTING' : player.crouching ? 'CROUCHING' : player.inWater ? 'WADING' : ''));
+  setText('posture', (wz && !wz.dead ? 'TREMOR ' + Math.min(100, Math.round((wz.meter / 30) * 100)) + '% · WORMS ' + worms.remaining(wz) + '  ' : '') + (player.inToxicWater ? 'TOXIC WATER' : player.sitting ? 'SITTING' : player.crouching ? 'CROUCHING' : player.inWater ? 'WADING' : ''));
   $('crosshair').classList.toggle('ads', weapon.ads > 0.6);
   $('scope').classList.toggle('on', !!weapon.scoped);
   setText('prepbar', G.waveState === 'prep' ? `WAVE ${G.wave} BEGINS IN ${Math.max(0, Math.ceil(G.prepT))}` : '');
@@ -938,7 +959,7 @@ function updateHud(dt) {
   const showBoss = boss && boss.dist < 55 && (boss.state === 'chase' || boss.state === 'attack' || boss.dist < 30);
   const showMummy = mummy.active && Math.hypot(mummy.m.x - player.pos.x, mummy.m.z - player.pos.z) < 70;
   $('bossbar').style.display = showBoss || showMummy ? 'block' : 'none';
-  setText('bossname', showMummy ? (mummy.m.phase === 1 ? 'I - THE THREE SENTINELS' : 'II - THE PHARAOH') : 'THE BUTCHER');
+  setText('bossname', showMummy ? (mummy.m.phase === 1 ? `I - THE THREE SENTINELS (${mummy.actors.filter(a => a.m.hp > 0).length} LEFT)` : 'II - THE PHARAOH') : 'THE BUTCHER');
   if (showMummy) $('b-boss').style.width = mummy.hpFrac * 100 + '%';
   else if (showBoss) $('b-boss').style.width = (boss.hp / boss.maxHp) * 100 + '%';
   if (G.hitT > 0) { G.hitT -= dt; if (G.hitT <= 0) $('hitmarker').className = ''; }
@@ -1152,7 +1173,7 @@ function openInventory() {
 function closeInventory() {
   if (G.mode !== 'inventory') return;
   invUI.close(); $('inv-confirm').classList.add('hidden'); audio.invClick();
-  G.mode = 'paused'; lockPointer();
+  G.mode = 'inventory-return'; lockPointer();
 }
 function dropFromInventory(i, all) {
   if (inventory.slots[i]?.type === 'eye' && inventory.eye) return toast('The Eye is bound to you');
@@ -1215,6 +1236,7 @@ function updatePlaying(dt) {
   }
   const mount = animals.mount;
   player.update(dt, keys, {
+    onToxicDamage: dmg => damagePlayer(dmg, 'toxic'),
     mount: mount ? { ...SPECIES[mount.species], bonus: stats(mount).speed } : null,
     canMove: !G.down && !G.chat && !G.grabbed && !G.transformT, aiming, firing: G.mouseDown, scoped: weapon.scoped,
     speedMul: 1 + 0.3 * inf, weatherSpeed: weather.movement,

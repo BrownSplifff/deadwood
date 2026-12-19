@@ -72,6 +72,13 @@ try {
   const a = await page();
   await a.click('#btn-play');
   await a.waitForFunction(() => __dw.G.mode === 'playing');
+  await a.keyboard.down('Tab');
+  await a.keyboard.down('Tab');
+  await a.keyboard.up('Tab');
+  assert.equal(await a.isVisible('#inventory'), true);
+  assert.equal(await a.isVisible('#pause'), false);
+  await a.keyboard.press('Tab');
+  await a.waitForFunction(() => __dw.G.mode === 'playing');
   await a.evaluate(async () => {
     await __dw.campaign.save();
     __dw.toMenu();

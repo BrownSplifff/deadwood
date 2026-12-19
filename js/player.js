@@ -30,6 +30,7 @@ export class Player {
     this.sitting = false; this.crouching = false; this.sprinting = false;
     this.onGround = true; this.hspeed = 0;
     this.poison = 0; this.stamina = PCFG.maxStamina; this.exhausted = false;
+    this.inToxicWater = false; this.toxicTime = 0;
     this.health = PCFG.maxHealth;
     this.bobPhase = 0; this.bobY = 0; this.bobX = 0; this.stepIdx = 0;
     this.recoil = 0; this.roll = 0;
@@ -102,6 +103,12 @@ export class Player {
       this.pos.y = g; this.vy = 0; this.onGround = true;
     } else if (this.onGround && this.pos.y - g < 0.35 && this.vy <= 0) { this.pos.y = g; this.vy = 0; } // stick to downhill slopes
     else this.onGround = false;
+    this.inToxicWater = this.world.isToxicWater(this.pos.x, this.pos.y, this.pos.z);
+    this.toxicTime = this.inToxicWater ? this.toxicTime + dt : 0;
+    if (this.toxicTime >= 0.5 - 1e-9) {
+      this.toxicTime -= 0.5;
+      ctx.onToxicDamage?.(4);
+    }
 
     this.hspeed = Math.hypot(this.vx, this.vz);
 
