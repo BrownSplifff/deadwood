@@ -59,7 +59,7 @@ scene.add(camera);
 const audio = new GameAudio();
 const ultimates = ultimateEffects(scene, audio);
 audio.setVolume(settings.vol);
-import { loadModels } from './model-pack.js';
+import { loadModels, bbModels } from './model-pack.js';
 await Promise.all([loadModels(), ultimates.warmup(renderer, camera)]);
 const world = createWorld(scene);
 audio.setFire(world.firePos);
@@ -498,9 +498,23 @@ function itemMesh(type, g) {
 }
 const glowCache = {};
 function glowFor(type) { return glowCache[type] || (glowCache[type] = new THREE.SpriteMaterial({ map: glowTex, color: ITEMS[type].color, transparent: true, opacity: type === 'eye' || type === 'seal' ? 0.7 : 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); }
+const SUP_MODEL = { ammo: 'ammo_box', med: 'medkit', battery: 'battery' };
 function addSupply(type, x, z, y, meta) {
   const S = SUP[type] || SUP.ammo, g = new THREE.Group();
-  if (!SUP[type]) itemMesh(type, g);
+  const bbName = SUP_MODEL[type];
+  const asset = bbName ? bbModels[bbName] : null;
+  if (asset?.group) {
+    // Share cached geometry, materials, and 64x64 atlases; skip shadow cost on ground pickups.
+    const model = asset.group.clone(true);
+    model.position.y = -0.11;
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.userData.shared = true;
+    });
+    g.add(model);
+  } else if (!SUP[type]) itemMesh(type, g);
   else if (type === 'battery') {
     const b = new THREE.Mesh(cylGeo, S.body); b.scale.set(0.07, 0.2, 0.07); b.rotation.z = Math.PI / 2; g.add(b);
     const t = new THREE.Mesh(cylGeo, S.trim); t.scale.set(0.071, 0.08, 0.071); t.rotation.z = Math.PI / 2; t.position.x = 0.07; g.add(t);
