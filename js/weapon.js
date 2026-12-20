@@ -1,6 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp } from './util.js';
 import { SWORD, buildSword, swordHit, swordPose } from './sword.js';
+import { bbModels } from './model-pack.js';
 
 // Weapon slots. Keep the original firearms first for saved games.
 export const GUNS = [
@@ -64,24 +65,40 @@ function buildRifle() {
 }
 function buildGlock() {
   const g = new THREE.Group(), add = adder(g), { darker, glove, sleeve, poly } = MAT;
-  add(B(0.028, 0.03, 0.185), darker, 0, 0.016, -0.055);        // slide
-  for (let i = 0; i < 5; i++) add(B(0.029, 0.022, 0.004), MAT.dark, 0, 0.016, 0.0 + i * 0.008); // serrations
-  add(B(0.026, 0.022, 0.16), poly, 0, -0.009, -0.045);          // frame
-  add(C(0.006, 0.012), darker, 0, 0.016, -0.15, Math.PI / 2);    // barrel tip
-  add(B(0.027, 0.105, 0.046), poly, 0, -0.065, 0.03, -0.25);    // grip
-  add(B(0.006, 0.006, 0.045), poly, 0, -0.032, -0.03);           // trigger guard bottom
-  add(B(0.004, 0.022, 0.006), poly, 0, -0.024, -0.05);
-  add(B(0.004, 0.009, 0.005), darker, 0, 0.035, -0.135);         // front sight
-  add(B(0.004, 0.009, 0.006), darker, 0.006, 0.035, 0.025);      // rear sight
-  add(B(0.004, 0.009, 0.006), darker, -0.006, 0.035, 0.025);
-  const mag = new THREE.Group(); mag.position.set(0, 0, 0); g.add(mag);
-  add(B(0.024, 0.1, 0.036), poly, 0, -0.072, 0.034, -0.25, 0, 0, mag);
-  add(B(0.03, 0.012, 0.05), darker, 0, -0.123, 0.047, -0.25, 0, 0, mag);
+  const asset = bbModels.glock;
+  let slide = null;
+  let mag = null;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    g.add(model);
+    slide = model.getObjectByName('slide') || model.getObjectByName('Slide') || null;
+  } else {
+    add(B(0.028, 0.03, 0.185), darker, 0, 0.016, -0.055);        // slide
+    for (let i = 0; i < 5; i++) add(B(0.029, 0.022, 0.004), MAT.dark, 0, 0.016, 0.0 + i * 0.008); // serrations
+    add(B(0.026, 0.022, 0.16), poly, 0, -0.009, -0.045);          // frame
+    add(C(0.006, 0.012), darker, 0, 0.016, -0.15, Math.PI / 2);    // barrel tip
+    add(B(0.027, 0.105, 0.046), poly, 0, -0.065, 0.03, -0.25);    // grip
+    add(B(0.006, 0.006, 0.045), poly, 0, -0.032, -0.03);           // trigger guard bottom
+    add(B(0.004, 0.022, 0.006), poly, 0, -0.024, -0.05);
+    add(B(0.004, 0.009, 0.005), darker, 0, 0.035, -0.135);         // front sight
+    add(B(0.004, 0.009, 0.006), darker, 0.006, 0.035, 0.025);      // rear sight
+    add(B(0.004, 0.009, 0.006), darker, -0.006, 0.035, 0.025);
+    mag = new THREE.Group(); mag.position.set(0, 0, 0); g.add(mag);
+    add(B(0.024, 0.1, 0.036), poly, 0, -0.072, 0.034, -0.25, 0, 0, mag);
+    add(B(0.03, 0.012, 0.05), darker, 0, -0.123, 0.047, -0.25, 0, 0, mag);
+  }
   add(B(0.05, 0.075, 0.07), glove, 0.004, -0.065, 0.04, -0.25);   // right hand
   add(B(0.045, 0.065, 0.075), glove, -0.024, -0.07, 0.035, -0.25); // support hand
   add(B(0.055, 0.055, 0.32), sleeve, 0.055, -0.13, 0.21, 0, -0.25, 0);
   add(B(0.055, 0.055, 0.32), sleeve, -0.07, -0.13, 0.21, 0, 0.3, 0);
-  return { group: g, magMesh: mag, magY: 0 };
+  return { group: g, magMesh: mag, magY: 0, slide, slideZ: slide ? slide.position.z : 0 };
 }
 function buildSniper() {
   const g = new THREE.Group(), add = adder(g), { darker, glove, sleeve, olive, glass } = MAT;
@@ -320,13 +337,16 @@ export class Weapon {
       const p = this.reloadT / dd.reload;
       const env = clamp(Math.min(p / 0.18, (1 - p) / 0.18), 0, 1), e = env * env * (3 - 2 * env);
       py -= e * 0.09; px -= e * 0.03; rz += e * 0.55; rx += e * 0.3; ry += e * 0.2;
-      let my = gun2.magY;
-      if (p > 0.2 && p < 0.42) my -= ((p - 0.2) / 0.22) * 0.3;
-      else if (p >= 0.42 && p < 0.58) my -= 0.3;
-      else if (p >= 0.58 && p < 0.78) my -= 0.3 * (1 - (p - 0.58) / 0.2);
-      gun2.magMesh.position.y = my; gun2.magMesh.visible = my > gun2.magY - 0.26;
+      if (gun2.magMesh) {
+        let my = gun2.magY;
+        if (p > 0.2 && p < 0.42) my -= ((p - 0.2) / 0.22) * 0.3;
+        else if (p >= 0.42 && p < 0.58) my -= 0.3;
+        else if (p >= 0.58 && p < 0.78) my -= 0.3 * (1 - (p - 0.58) / 0.2);
+        gun2.magMesh.position.y = my; gun2.magMesh.visible = my > gun2.magY - 0.26;
+      }
       if (p > 0.84 && p < 0.92) pz += Math.sin((p - 0.84) / 0.08 * Math.PI) * 0.03;
     } else if (gun2.magMesh) { gun2.magMesh.position.y = gun2.magY; gun2.magMesh.visible = true; }
+    if (gun2.slide) gun2.slide.position.z = gun2.slideZ + clamp(this.kick, 0, 1) * 0.032;
     if (this.boltT && gun2.bolt) { // bolt action cycle
       const p = this.boltT / dd.rate;
       const k = p > 0.2 && p < 0.75 ? Math.sin((p - 0.2) / 0.55 * Math.PI) : 0;
