@@ -118,28 +118,44 @@ function buildGlock() {
 }
 function buildSniper() {
   const g = new THREE.Group(), add = adder(g), { darker, glove, sleeve, olive, glass } = MAT;
-  add(B(0.05, 0.062, 0.32), olive, 0, 0, 0);
-  add(C(0.011, 0.64), darker, 0, 0.005, -0.47, Math.PI / 2);
-  add(C(0.017, 0.06), darker, 0, 0.005, -0.8, Math.PI / 2);
-  add(B(0.054, 0.05, 0.3), olive, 0, -0.012, -0.27);              // forend
-  add(B(0.046, 0.095, 0.33), olive, 0, -0.032, 0.31, 0.05);       // stock
-  add(B(0.046, 0.035, 0.16), olive, 0, 0.027, 0.27);              // cheek rest
-  add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.475, 0.05);
-  add(B(0.04, 0.1, 0.046), olive, 0, -0.08, 0.13, -0.4);          // grip
-  add(B(0.036, 0.06, 0.07), darker, 0, -0.06, -0.03);              // mag well
-  const bolt = new THREE.Group(); bolt.position.set(0.035, 0.012, 0.08); g.add(bolt);
-  add(C(0.005, 0.06), darker, 0.02, 0, 0, 0, 0, Math.PI / 2, bolt);
-  add(new THREE.SphereGeometry(0.011, 6, 5), darker, 0.05, 0, 0, 0, 0, 0, bolt);
-  // scope
-  add(C(0.019, 0.3), darker, 0, 0.065, -0.02, Math.PI / 2);
-  add(C(0.028, 0.07, 10, 0.02), darker, 0, 0.065, -0.2, Math.PI / 2);
-  add(C(0.02, 0.05, 10, 0.025), darker, 0, 0.065, 0.15, Math.PI / 2);
-  add(new THREE.CircleGeometry(0.026, 12), glass, 0, 0.065, -0.236, 0, Math.PI, 0);
-  add(B(0.02, 0.03, 0.022), darker, 0, 0.04, -0.09); add(B(0.02, 0.03, 0.022), darker, 0, 0.04, 0.06);
-  add(C(0.011, 0.03), darker, 0, 0.09, -0.02); add(C(0.011, 0.03), darker, 0.027, 0.065, -0.02, 0, 0, Math.PI / 2);
-  add(C(0.005, 0.18), darker, 0.012, -0.03, -0.45, Math.PI / 2 - 0.1); add(C(0.005, 0.18), darker, -0.012, -0.03, -0.45, Math.PI / 2 - 0.1);
-  const mag = new THREE.Group(); mag.position.set(0, -0.02, -0.03); g.add(mag);
-  add(B(0.032, 0.06, 0.064), darker, 0, -0.06, 0, 0, 0, 0, mag);
+  const asset = bbModels.sniper;
+  let bolt = null;
+  let mag = null;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    g.add(model);
+    bolt = model.getObjectByName('bolt') || model.getObjectByName('Bolt') || null;
+  } else {
+    add(B(0.05, 0.062, 0.32), olive, 0, 0, 0);
+    add(C(0.011, 0.64), darker, 0, 0.005, -0.47, Math.PI / 2);
+    add(C(0.017, 0.06), darker, 0, 0.005, -0.8, Math.PI / 2);
+    add(B(0.054, 0.05, 0.3), olive, 0, -0.012, -0.27);              // forend
+    add(B(0.046, 0.095, 0.33), olive, 0, -0.032, 0.31, 0.05);       // stock
+    add(B(0.046, 0.035, 0.16), olive, 0, 0.027, 0.27);              // cheek rest
+    add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.475, 0.05);
+    add(B(0.04, 0.1, 0.046), olive, 0, -0.08, 0.13, -0.4);          // grip
+    add(B(0.036, 0.06, 0.07), darker, 0, -0.06, -0.03);              // mag well
+    bolt = new THREE.Group(); bolt.position.set(0.035, 0.012, 0.08); g.add(bolt);
+    add(C(0.005, 0.06), darker, 0.02, 0, 0, 0, 0, Math.PI / 2, bolt);
+    add(new THREE.SphereGeometry(0.011, 6, 5), darker, 0.05, 0, 0, 0, 0, 0, bolt);
+    // scope
+    add(C(0.019, 0.3), darker, 0, 0.065, -0.02, Math.PI / 2);
+    add(C(0.028, 0.07, 10, 0.02), darker, 0, 0.065, -0.2, Math.PI / 2);
+    add(C(0.02, 0.05, 10, 0.025), darker, 0, 0.065, 0.15, Math.PI / 2);
+    add(new THREE.CircleGeometry(0.026, 12), glass, 0, 0.065, -0.236, 0, Math.PI, 0);
+    add(B(0.02, 0.03, 0.022), darker, 0, 0.04, -0.09); add(B(0.02, 0.03, 0.022), darker, 0, 0.04, 0.06);
+    add(C(0.011, 0.03), darker, 0, 0.09, -0.02); add(C(0.011, 0.03), darker, 0.027, 0.065, -0.02, 0, 0, Math.PI / 2);
+    add(C(0.005, 0.18), darker, 0.012, -0.03, -0.45, Math.PI / 2 - 0.1); add(C(0.005, 0.18), darker, -0.012, -0.03, -0.45, Math.PI / 2 - 0.1);
+    mag = new THREE.Group(); mag.position.set(0, -0.02, -0.03); g.add(mag);
+    add(B(0.032, 0.06, 0.064), darker, 0, -0.06, 0, 0, 0, 0, mag);
+  }
   add(B(0.062, 0.07, 0.1), glove, 0, -0.105, 0.11);
   add(B(0.058, 0.058, 0.32), sleeve, 0.06, -0.15, 0.29, 0.05, -0.18, 0);
   add(B(0.075, 0.06, 0.12), glove, 0, -0.06, -0.3);

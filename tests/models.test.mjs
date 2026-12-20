@@ -233,3 +233,21 @@ test('rifle.glb decodes with body/bolt pivots within low-end budget', async () =
   assert.ok(asset.stats.size[2] > 1.1 && asset.stats.size[2] < 1.5, `unexpected length ${asset.stats.size[2]}`);
   disposeModelAsset(asset);
 });
+
+test('sniper.glb decodes with body/bolt pivots within low-end budget', async () => {
+  const file = await readFile(new URL('../lib/models/sniper.glb', import.meta.url));
+  assert.ok(file.byteLength <= 56320, `sniper.glb too large: ${file.byteLength} bytes`);
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'sniper', preserveGroups: true, pixelArt: true });
+  assert.ok(asset.parts.body, 'missing body group');
+  assert.ok(asset.parts.bolt, 'missing bolt group');
+  assert.ok(asset.stats.triangles <= 600, `too many tris: ${asset.stats.triangles}`);
+  assert.ok(asset.stats.drawCalls <= 2, `too many draw calls: ${asset.stats.drawCalls}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  const bodyBox = new THREE.Box3().setFromObject(asset.parts.body);
+  assert.ok(bodyBox.min.z < -0.75, `barrel should point -Z, got minZ=${bodyBox.min.z}`);
+  assert.ok(asset.stats.size[2] > 1.1 && asset.stats.size[2] < 1.5, `unexpected length ${asset.stats.size[2]}`);
+  disposeModelAsset(asset);
+});
