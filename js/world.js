@@ -1772,6 +1772,7 @@ export function createWorld(scene) {
     return null;
   };
   W.setQuality = (q, renderer, px = SPAWN.x, pz = SPAWN.z) => {
+    W.lowQuality = !!q.low;
     W.treeFrac = q.treeFrac;
     groundMat.bumpScale = q.shadows ? 0.022 : 0;
     W.viewDist = q.fog;
@@ -1795,12 +1796,12 @@ export function createWorld(scene) {
   W.update = (dt, t, px, py, pz, dark = 0) => {
     W.time = t;
     W.skyTime.value = t;
-    W.strands.visible = W.wasteSky.value > 0;
+    W.strands.visible = !W.lowQuality && W.wasteSky.value > 0;
     W.sky.position.set(px, py, pz);
-    if (W.wasteSky.value > 0 && !updateDragons) {
+    if (!W.lowQuality && W.wasteSky.value > 0 && !updateDragons) {
       updateDragons = createDragons(W.sky, W.wasteSky, W.domeMat.color);
     }
-    updateDragons?.(t);
+    updateDragons?.(t, !W.lowQuality);
     moon.target.position.set(px, py, pz);
     moon.position.set(px + moonDir.x * 120, py + moonDir.y * 120, pz + moonDir.z * 120);
     redMoon.target.position.set(px, py, pz); redMoon.position.set(px + redDir.x * 120, py + redDir.y * 120, pz + redDir.z * 120);

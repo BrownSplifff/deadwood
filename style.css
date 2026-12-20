@@ -110,7 +110,7 @@ button.big { font-size: 19px; padding: 15px 22px; border-color: rgba(200,60,60,.
 .keys-wrap::-webkit-scrollbar-thumb:hover { background: rgba(229,80,58,.7); }
 .keys { display: block; width: 100%; border-collapse: collapse; font-size: 14px; }
 .keys tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
-.keys tr { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: baseline; border-bottom: 1px solid rgba(255,255,255,.07); }
+.keys tr { display: grid; grid-template-columns: 165px minmax(0, 1fr); align-items: baseline; border-bottom: 1px solid rgba(255,255,255,.07); }
 .keys td { padding: 6px 10px; border-bottom: none; line-height: 1.35; }
 .keys td:first-child { color: #e5503a; letter-spacing: .08em; text-align: right; white-space: nowrap; }
 .keys td:last-child { text-align: left; }
@@ -130,6 +130,7 @@ button.big { font-size: 19px; padding: 15px 22px; border-color: rgba(200,60,60,.
 @media (max-height: 660px) {
   #controls { padding: 14px 16px; }
   #controls h2 { font-size: 26px; margin-bottom: 10px; }
+  #controls .keys td { padding: 4px 10px; }
   #controls .buttons { margin-top: 10px; }
   #controls button { padding: 9px 18px; }
 }
