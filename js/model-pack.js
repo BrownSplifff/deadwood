@@ -7,7 +7,13 @@ export const modelNames = [
   'zombie_walker', 'zombie_feral', 'zombie_brute', 'dead_tree', 'twisted_tree', 'pine',
   'thorn_bush', 'fern', 'fungal_cluster', 'dry_grass', 'forest_ground', 'desert_ground', 'wasteland_ground',
 ];
-export const bbModelNames = ['ember_blade'];
+export const bbModelNames = ['ember_blade', 'glock', 'rifle', 'sniper'];
+export const bbModelOpts = {
+  ember_blade: { preserveGroups: true, pixelArt: true },
+  glock: { preserveGroups: true, pixelArt: true },
+  rifle: { preserveGroups: true, pixelArt: true },
+  sniper: { preserveGroups: true, pixelArt: true },
+};
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
 const CHUNK_JSON = 0x4e4f534a; // 'JSON'
@@ -468,7 +474,7 @@ export async function loadModels() {
   });
   const bb = typeof createImageBitmap === 'function' ? bbModelNames.map(async (name) => {
     try {
-      await loadBlockbenchModel(name);
+      bbModels[name] = await loadBlockbenchModel(name, bbModelOpts[name]);
     } catch (error) {
       console.warn('Using procedural fallback for ' + name, error);
     }

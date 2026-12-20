@@ -1,6 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp } from './util.js';
 import { SWORD, buildSword, swordHit, swordPose } from './sword.js';
+import { bbModels } from './model-pack.js';
 
 // Weapon slots. Keep the original firearms first for saved games.
 export const GUNS = [
@@ -37,76 +38,124 @@ function adder(g) {
 
 function buildRifle() {
   const g = new THREE.Group(), add = adder(g), { dark, darker, wood, glove, sleeve, magw } = MAT;
-  add(B(0.052, 0.078, 0.36), dark, 0, 0, -0.03);
-  add(B(0.046, 0.022, 0.32), darker, 0, 0.045, -0.04);
-  add(B(0.058, 0.05, 0.24), wood, 0, -0.012, -0.32);
-  add(B(0.05, 0.03, 0.22), wood, 0, 0.032, -0.33);
-  add(C(0.009, 0.26), darker, 0, 0.056, -0.42, Math.PI / 2);
-  add(C(0.012, 0.46), darker, 0, 0, -0.56, Math.PI / 2);
-  add(C(0.017, 0.06), darker, 0, 0, -0.8, Math.PI / 2);
-  add(B(0.014, 0.034, 0.018), darker, 0, 0.065, -0.72);
-  add(B(0.004, 0.022, 0.004), darker, 0, 0.083, -0.72);
-  add(B(0.03, 0.016, 0.05), darker, 0, 0.062, -0.13);
-  add(B(0.004, 0.02, 0.004), darker, 0.008, 0.078, -0.13);
-  add(B(0.004, 0.02, 0.004), darker, -0.008, 0.078, -0.13);
-  add(B(0.042, 0.105, 0.05), wood, 0, -0.09, 0.12, -0.35);
-  add(B(0.046, 0.09, 0.27), wood, 0, -0.03, 0.31, 0.07);
-  add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.45, 0.07);
-  add(B(0.046, 0.03, 0.1), dark, 0, -0.055, 0);
-  const mag = new THREE.Group(); mag.position.set(0, -0.04, -0.08); g.add(mag);
-  add(B(0.04, 0.19, 0.06), magw, 0, -0.095, 0, 0.22, 0, 0, mag);
-  add(B(0.042, 0.02, 0.062), darker, 0, -0.005, 0, 0, 0, 0, mag);
+  const asset = bbModels.rifle;
+  let boltKick = null;
+  let mag = null;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    g.add(model);
+    boltKick = model.getObjectByName('bolt') || model.getObjectByName('Bolt') || null;
+  } else {
+    add(B(0.052, 0.078, 0.36), dark, 0, 0, -0.03);
+    add(B(0.046, 0.022, 0.32), darker, 0, 0.045, -0.04);
+    add(B(0.058, 0.05, 0.24), wood, 0, -0.012, -0.32);
+    add(B(0.05, 0.03, 0.22), wood, 0, 0.032, -0.33);
+    add(C(0.009, 0.26), darker, 0, 0.056, -0.42, Math.PI / 2);
+    add(C(0.012, 0.46), darker, 0, 0, -0.56, Math.PI / 2);
+    add(C(0.017, 0.06), darker, 0, 0, -0.8, Math.PI / 2);
+    add(B(0.014, 0.034, 0.018), darker, 0, 0.065, -0.72);
+    add(B(0.004, 0.022, 0.004), darker, 0, 0.083, -0.72);
+    add(B(0.03, 0.016, 0.05), darker, 0, 0.062, -0.13);
+    add(B(0.004, 0.02, 0.004), darker, 0.008, 0.078, -0.13);
+    add(B(0.004, 0.02, 0.004), darker, -0.008, 0.078, -0.13);
+    add(B(0.042, 0.105, 0.05), wood, 0, -0.09, 0.12, -0.35);
+    add(B(0.046, 0.09, 0.27), wood, 0, -0.03, 0.31, 0.07);
+    add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.45, 0.07);
+    add(B(0.046, 0.03, 0.1), dark, 0, -0.055, 0);
+    mag = new THREE.Group(); mag.position.set(0, -0.04, -0.08); g.add(mag);
+    add(B(0.04, 0.19, 0.06), magw, 0, -0.095, 0, 0.22, 0, 0, mag);
+    add(B(0.042, 0.02, 0.062), darker, 0, -0.005, 0, 0, 0, 0, mag);
+  }
   add(B(0.062, 0.07, 0.1), glove, 0, -0.105, 0.1);
   add(B(0.058, 0.058, 0.32), sleeve, 0.06, -0.15, 0.28, 0.05, -0.18, 0);
   add(B(0.075, 0.06, 0.12), glove, 0, -0.068, -0.32);
   add(B(0.06, 0.06, 0.4), sleeve, -0.075, -0.1, -0.1, 0, -0.3, 0);
-  return { group: g, magMesh: mag, magY: -0.04 };
+  return { group: g, magMesh: mag, magY: -0.04, boltKick, boltKickZ: boltKick ? boltKick.position.z : 0 };
 }
 function buildGlock() {
   const g = new THREE.Group(), add = adder(g), { darker, glove, sleeve, poly } = MAT;
-  add(B(0.028, 0.03, 0.185), darker, 0, 0.016, -0.055);        // slide
-  for (let i = 0; i < 5; i++) add(B(0.029, 0.022, 0.004), MAT.dark, 0, 0.016, 0.0 + i * 0.008); // serrations
-  add(B(0.026, 0.022, 0.16), poly, 0, -0.009, -0.045);          // frame
-  add(C(0.006, 0.012), darker, 0, 0.016, -0.15, Math.PI / 2);    // barrel tip
-  add(B(0.027, 0.105, 0.046), poly, 0, -0.065, 0.03, -0.25);    // grip
-  add(B(0.006, 0.006, 0.045), poly, 0, -0.032, -0.03);           // trigger guard bottom
-  add(B(0.004, 0.022, 0.006), poly, 0, -0.024, -0.05);
-  add(B(0.004, 0.009, 0.005), darker, 0, 0.035, -0.135);         // front sight
-  add(B(0.004, 0.009, 0.006), darker, 0.006, 0.035, 0.025);      // rear sight
-  add(B(0.004, 0.009, 0.006), darker, -0.006, 0.035, 0.025);
-  const mag = new THREE.Group(); mag.position.set(0, 0, 0); g.add(mag);
-  add(B(0.024, 0.1, 0.036), poly, 0, -0.072, 0.034, -0.25, 0, 0, mag);
-  add(B(0.03, 0.012, 0.05), darker, 0, -0.123, 0.047, -0.25, 0, 0, mag);
+  const asset = bbModels.glock;
+  let slide = null;
+  let mag = null;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    g.add(model);
+    slide = model.getObjectByName('slide') || model.getObjectByName('Slide') || null;
+  } else {
+    add(B(0.028, 0.03, 0.185), darker, 0, 0.016, -0.055);        // slide
+    for (let i = 0; i < 5; i++) add(B(0.029, 0.022, 0.004), MAT.dark, 0, 0.016, 0.0 + i * 0.008); // serrations
+    add(B(0.026, 0.022, 0.16), poly, 0, -0.009, -0.045);          // frame
+    add(C(0.006, 0.012), darker, 0, 0.016, -0.15, Math.PI / 2);    // barrel tip
+    add(B(0.027, 0.105, 0.046), poly, 0, -0.065, 0.03, -0.25);    // grip
+    add(B(0.006, 0.006, 0.045), poly, 0, -0.032, -0.03);           // trigger guard bottom
+    add(B(0.004, 0.022, 0.006), poly, 0, -0.024, -0.05);
+    add(B(0.004, 0.009, 0.005), darker, 0, 0.035, -0.135);         // front sight
+    add(B(0.004, 0.009, 0.006), darker, 0.006, 0.035, 0.025);      // rear sight
+    add(B(0.004, 0.009, 0.006), darker, -0.006, 0.035, 0.025);
+    mag = new THREE.Group(); mag.position.set(0, 0, 0); g.add(mag);
+    add(B(0.024, 0.1, 0.036), poly, 0, -0.072, 0.034, -0.25, 0, 0, mag);
+    add(B(0.03, 0.012, 0.05), darker, 0, -0.123, 0.047, -0.25, 0, 0, mag);
+  }
   add(B(0.05, 0.075, 0.07), glove, 0.004, -0.065, 0.04, -0.25);   // right hand
   add(B(0.045, 0.065, 0.075), glove, -0.024, -0.07, 0.035, -0.25); // support hand
   add(B(0.055, 0.055, 0.32), sleeve, 0.055, -0.13, 0.21, 0, -0.25, 0);
   add(B(0.055, 0.055, 0.32), sleeve, -0.07, -0.13, 0.21, 0, 0.3, 0);
-  return { group: g, magMesh: mag, magY: 0 };
+  return { group: g, magMesh: mag, magY: 0, slide, slideZ: slide ? slide.position.z : 0 };
 }
 function buildSniper() {
   const g = new THREE.Group(), add = adder(g), { darker, glove, sleeve, olive, glass } = MAT;
-  add(B(0.05, 0.062, 0.32), olive, 0, 0, 0);
-  add(C(0.011, 0.64), darker, 0, 0.005, -0.47, Math.PI / 2);
-  add(C(0.017, 0.06), darker, 0, 0.005, -0.8, Math.PI / 2);
-  add(B(0.054, 0.05, 0.3), olive, 0, -0.012, -0.27);              // forend
-  add(B(0.046, 0.095, 0.33), olive, 0, -0.032, 0.31, 0.05);       // stock
-  add(B(0.046, 0.035, 0.16), olive, 0, 0.027, 0.27);              // cheek rest
-  add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.475, 0.05);
-  add(B(0.04, 0.1, 0.046), olive, 0, -0.08, 0.13, -0.4);          // grip
-  add(B(0.036, 0.06, 0.07), darker, 0, -0.06, -0.03);              // mag well
-  const bolt = new THREE.Group(); bolt.position.set(0.035, 0.012, 0.08); g.add(bolt);
-  add(C(0.005, 0.06), darker, 0.02, 0, 0, 0, 0, Math.PI / 2, bolt);
-  add(new THREE.SphereGeometry(0.011, 6, 5), darker, 0.05, 0, 0, 0, 0, 0, bolt);
-  // scope
-  add(C(0.019, 0.3), darker, 0, 0.065, -0.02, Math.PI / 2);
-  add(C(0.028, 0.07, 10, 0.02), darker, 0, 0.065, -0.2, Math.PI / 2);
-  add(C(0.02, 0.05, 10, 0.025), darker, 0, 0.065, 0.15, Math.PI / 2);
-  add(new THREE.CircleGeometry(0.026, 12), glass, 0, 0.065, -0.236, 0, Math.PI, 0);
-  add(B(0.02, 0.03, 0.022), darker, 0, 0.04, -0.09); add(B(0.02, 0.03, 0.022), darker, 0, 0.04, 0.06);
-  add(C(0.011, 0.03), darker, 0, 0.09, -0.02); add(C(0.011, 0.03), darker, 0.027, 0.065, -0.02, 0, 0, Math.PI / 2);
-  add(C(0.005, 0.18), darker, 0.012, -0.03, -0.45, Math.PI / 2 - 0.1); add(C(0.005, 0.18), darker, -0.012, -0.03, -0.45, Math.PI / 2 - 0.1);
-  const mag = new THREE.Group(); mag.position.set(0, -0.02, -0.03); g.add(mag);
-  add(B(0.032, 0.06, 0.064), darker, 0, -0.06, 0, 0, 0, 0, mag);
+  const asset = bbModels.sniper;
+  let bolt = null;
+  let mag = null;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    g.add(model);
+    bolt = model.getObjectByName('bolt') || model.getObjectByName('Bolt') || null;
+  } else {
+    add(B(0.05, 0.062, 0.32), olive, 0, 0, 0);
+    add(C(0.011, 0.64), darker, 0, 0.005, -0.47, Math.PI / 2);
+    add(C(0.017, 0.06), darker, 0, 0.005, -0.8, Math.PI / 2);
+    add(B(0.054, 0.05, 0.3), olive, 0, -0.012, -0.27);              // forend
+    add(B(0.046, 0.095, 0.33), olive, 0, -0.032, 0.31, 0.05);       // stock
+    add(B(0.046, 0.035, 0.16), olive, 0, 0.027, 0.27);              // cheek rest
+    add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.475, 0.05);
+    add(B(0.04, 0.1, 0.046), olive, 0, -0.08, 0.13, -0.4);          // grip
+    add(B(0.036, 0.06, 0.07), darker, 0, -0.06, -0.03);              // mag well
+    bolt = new THREE.Group(); bolt.position.set(0.035, 0.012, 0.08); g.add(bolt);
+    add(C(0.005, 0.06), darker, 0.02, 0, 0, 0, 0, Math.PI / 2, bolt);
+    add(new THREE.SphereGeometry(0.011, 6, 5), darker, 0.05, 0, 0, 0, 0, 0, bolt);
+    // scope
+    add(C(0.019, 0.3), darker, 0, 0.065, -0.02, Math.PI / 2);
+    add(C(0.028, 0.07, 10, 0.02), darker, 0, 0.065, -0.2, Math.PI / 2);
+    add(C(0.02, 0.05, 10, 0.025), darker, 0, 0.065, 0.15, Math.PI / 2);
+    add(new THREE.CircleGeometry(0.026, 12), glass, 0, 0.065, -0.236, 0, Math.PI, 0);
+    add(B(0.02, 0.03, 0.022), darker, 0, 0.04, -0.09); add(B(0.02, 0.03, 0.022), darker, 0, 0.04, 0.06);
+    add(C(0.011, 0.03), darker, 0, 0.09, -0.02); add(C(0.011, 0.03), darker, 0.027, 0.065, -0.02, 0, 0, Math.PI / 2);
+    add(C(0.005, 0.18), darker, 0.012, -0.03, -0.45, Math.PI / 2 - 0.1); add(C(0.005, 0.18), darker, -0.012, -0.03, -0.45, Math.PI / 2 - 0.1);
+    mag = new THREE.Group(); mag.position.set(0, -0.02, -0.03); g.add(mag);
+    add(B(0.032, 0.06, 0.064), darker, 0, -0.06, 0, 0, 0, 0, mag);
+  }
   add(B(0.062, 0.07, 0.1), glove, 0, -0.105, 0.11);
   add(B(0.058, 0.058, 0.32), sleeve, 0.06, -0.15, 0.29, 0.05, -0.18, 0);
   add(B(0.075, 0.06, 0.12), glove, 0, -0.06, -0.3);
@@ -125,6 +174,7 @@ export class Weapon {
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.group = this.root; // visibility toggle used by main
     const builders = [buildRifle, buildGlock, buildSniper, () => buildSword(true)];
+    this.swordGlow = true;
     this.swordArm = new THREE.Mesh(C(.046, 1, 10, .068), MAT.sleeve);
     this.swordArm.visible = false;
     this.root.add(this.swordArm);
@@ -319,13 +369,17 @@ export class Weapon {
       const p = this.reloadT / dd.reload;
       const env = clamp(Math.min(p / 0.18, (1 - p) / 0.18), 0, 1), e = env * env * (3 - 2 * env);
       py -= e * 0.09; px -= e * 0.03; rz += e * 0.55; rx += e * 0.3; ry += e * 0.2;
-      let my = gun2.magY;
-      if (p > 0.2 && p < 0.42) my -= ((p - 0.2) / 0.22) * 0.3;
-      else if (p >= 0.42 && p < 0.58) my -= 0.3;
-      else if (p >= 0.58 && p < 0.78) my -= 0.3 * (1 - (p - 0.58) / 0.2);
-      gun2.magMesh.position.y = my; gun2.magMesh.visible = my > gun2.magY - 0.26;
+      if (gun2.magMesh) {
+        let my = gun2.magY;
+        if (p > 0.2 && p < 0.42) my -= ((p - 0.2) / 0.22) * 0.3;
+        else if (p >= 0.42 && p < 0.58) my -= 0.3;
+        else if (p >= 0.58 && p < 0.78) my -= 0.3 * (1 - (p - 0.58) / 0.2);
+        gun2.magMesh.position.y = my; gun2.magMesh.visible = my > gun2.magY - 0.26;
+      }
       if (p > 0.84 && p < 0.92) pz += Math.sin((p - 0.84) / 0.08 * Math.PI) * 0.03;
     } else if (gun2.magMesh) { gun2.magMesh.position.y = gun2.magY; gun2.magMesh.visible = true; }
+    if (gun2.slide) gun2.slide.position.z = gun2.slideZ + clamp(this.kick, 0, 1) * 0.032;
+    if (gun2.boltKick) gun2.boltKick.position.z = gun2.boltKickZ + clamp(this.kick, 0, 1) * 0.06;
     if (this.boltT && gun2.bolt) { // bolt action cycle
       const p = this.boltT / dd.rate;
       const k = p > 0.2 && p < 0.75 ? Math.sin((p - 0.2) / 0.55 * Math.PI) : 0;
@@ -343,9 +397,10 @@ export class Weapon {
       this.swordArm.scale.y = this.wrist.distanceTo(this.elbow);
       this.swordArm.quaternion.setFromUnitVectors(this.armAxis, this.wrist.sub(this.elbow).normalize());
       gun2.blade.scale.y = Math.max(.001, 1 - swapLower);
+      if (gun2.swordLight) gun2.swordLight.intensity = this.swordGlow ? .065 * gun2.blade.scale.y : 0;
       this.muzzleLight.position.set(g.position.x, 0, -.72).applyQuaternion(this.camera.quaternion).add(this.camera.position);
       this.muzzleLight.color.setHex(0xff0614);
-      this.muzzleLight.intensity = (1.8 + 2 * Math.sin(Math.PI * this.swing)) * gun2.blade.scale.y;
+      this.muzzleLight.intensity = this.swordGlow ? (1.8 + 2 * Math.sin(Math.PI * this.swing)) * gun2.blade.scale.y : 0;
     } else {
       this.muzzleLight.color.setHex(0xffa24a);
       if (!(this.muzzleT > 0)) this.muzzleLight.intensity = 0;

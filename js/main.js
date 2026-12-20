@@ -171,6 +171,7 @@ function applyQuality(name) {
   zombies.setShadows(q.zShadow);
   zombies.farDist = q.fog;
   fx.limit = q.particles;
+  weapon.swordGlow = name !== 'low';
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.q === name));
   saveSettings();
 }
