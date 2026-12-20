@@ -1,5 +1,6 @@
 import { replicas } from './replicas.js';
 import { SWORD, buildSword, swordPose } from './sword.js';
+import { bbModels } from './model-pack.js';
 import * as THREE from '../lib/three.module.min.js';
 
 export const SURVIVORS = {
@@ -13,32 +14,113 @@ function avatar(name, id) {
   const survivor = SURVIVORS[id] ?? SURVIVORS.eli;
   const group = new THREE.Group();
   group.name = 'Teammate ' + name;
-  function box(x, y, z, w, h, d, color) {
+  function box(x, y, z, w, h, d, color, parent = group) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
     mesh.position.set(x, y, z);
-    group.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
-  box(0, 1.1, 0, 0.48, 0.68, 0.32, survivor.coat);
-  box(0, 1.61, 0, 0.32, 0.34, 0.32, survivor.skin);
-  box(0, 1.78, 0, 0.34, 0.13, 0.34, survivor.hair);
-  if (survivor.style === 'braid') box(0.09, 1.51, 0.175, 0.10, 0.44, 0.12, survivor.hair);
-  if (survivor.style === 'bob') {
-    box(0, 1.62, 0.155, 0.36, 0.36, 0.10, survivor.hair);
-    for (const side of [-1, 1]) box(side * 0.158, 1.62, 0.025, 0.07, 0.33, 0.25, survivor.hair);
+  const bodyAsset = bbModels.survivor;
+  let legs;
+  if (bodyAsset?.group && bodyAsset.materials?.[0] && bodyAsset.parts?.torso && bodyAsset.parts?.head && bodyAsset.parts?.arm_l && bodyAsset.parts?.arm_r && bodyAsset.parts?.leg_l && bodyAsset.parts?.leg_r) {
+    const baseMat = bodyAsset.materials[0];
+    // Clone material only for the coat tint; geometry and 128x128 atlas stay shared.
+    const coatMat = baseMat.clone();
+    coatMat.color.setHex(survivor.coat);
+    const torsoGroup = bodyAsset.parts.torso;
+    let torsoSrc = null;
+    torsoGroup.traverse((o) => { if (!torsoSrc && o.isMesh) torsoSrc = o; });
+    if (torsoSrc) {
+      const torsoMesh = new THREE.Mesh(torsoSrc.geometry, coatMat);
+      torsoMesh.name = torsoSrc.name || 'torso_mesh';
+      torsoGroup.updateMatrixWorld(true);
+      torsoSrc.matrixWorld.decompose(torsoMesh.position, torsoMesh.quaternion, torsoMesh.scale);
+      torsoMesh.castShadow = false;
+      torsoMesh.receiveShadow = false;
+      torsoMesh.userData.sharedGeo = true;
+      torsoMesh.userData.sharedTex = true;
+      // Keep torsoMesh at group.children[0] so tests/browser.mjs coat tint check stays exact.
+      group.add(torsoMesh);
+    }
+    const attach = (name, mat, sharedMat) => {
+      const part = bodyAsset.parts[name].clone(true);
+      part.traverse((o) => {
+        if (!o.isMesh) return;
+        o.material = mat;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        if (sharedMat) o.userData.shared = true;
+        else {
+          o.userData.sharedGeo = true;
+          o.userData.sharedTex = true;
+        }
+      });
+      group.add(part);
+      return part;
+    };
+    const head = attach('head', baseMat, true);
+    if (survivor.style === 'braid') box(0.09, 0.07, 0.19, 0.10, 0.44, 0.12, survivor.hair, head);
+    if (survivor.style === 'bob') {
+      box(0, 0.18, 0.165, 0.36, 0.36, 0.10, survivor.hair, head);
+      for (const side of [-1, 1]) box(side * 0.175, 0.18, 0.025, 0.07, 0.33, 0.25, survivor.hair, head);
+    }
+    if (survivor.style === 'cap') box(0, 0.32, -0.215, 0.34, 0.045, 0.19, survivor.hair, head);
+    if (survivor.style === 'beard') box(0, 0.05, -0.145, 0.29, 0.14, 0.12, survivor.hair, head);
+    attach('arm_l', coatMat, false);
+    attach('arm_r', coatMat, false);
+    legs = [attach('leg_r', baseMat, true), attach('leg_l', baseMat, true)];
+  } else {
+    box(0, 1.1, 0, 0.48, 0.68, 0.32, survivor.coat);
+    box(0, 1.61, 0, 0.32, 0.34, 0.32, survivor.skin);
+    box(0, 1.78, 0, 0.34, 0.13, 0.34, survivor.hair);
+    if (survivor.style === 'braid') box(0.09, 1.51, 0.175, 0.10, 0.44, 0.12, survivor.hair);
+    if (survivor.style === 'bob') {
+      box(0, 1.62, 0.155, 0.36, 0.36, 0.10, survivor.hair);
+      for (const side of [-1, 1]) box(side * 0.158, 1.62, 0.025, 0.07, 0.33, 0.25, survivor.hair);
+    }
+    if (survivor.style === 'cap') box(0, 1.76, -0.20, 0.34, 0.045, 0.19, survivor.hair);
+    if (survivor.style === 'beard') box(0, 1.49, -0.13, 0.29, 0.14, 0.12, survivor.hair);
+    box(0, 0.85, 0, 0.49, 0.075, 0.34, 0x292624);
+    box(0, 1.15, 0.21, 0.39, 0.49, 0.19, 0x685037);
+    legs = [-1, 1].map((side) => {
+      box(0.32 * side, 1.09, 0, 0.14, 0.64, 0.2, survivor.coat);
+      return box(0.13 * side, 0.4, 0, 0.21, 0.8, 0.23, 0x344257);
+    });
   }
-  if (survivor.style === 'cap') box(0, 1.76, -0.20, 0.34, 0.045, 0.19, survivor.hair);
-  if (survivor.style === 'beard') box(0, 1.49, -0.13, 0.29, 0.14, 0.12, survivor.hair);
-  box(0, 0.85, 0, 0.49, 0.075, 0.34, 0x292624);
-  box(0, 1.15, 0.21, 0.39, 0.49, 0.19, 0x685037);
-  const prop = box(0.26, 1.15, -0.36, 0.095, 0.12, 0.68, 0x20242a);
+  const prop = new THREE.Group();
+  prop.position.set(0.26, 1.15, -0.36);
+  const propBox = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.12, 0.68), new THREE.MeshLambertMaterial({ color: 0x20242a }));
+  prop.add(propBox);
+  const gunSpecs = [
+    ['rifle', 0.85, 0.02, 0.14],
+    ['glock', 1.0, 0.05, 0.05],
+    ['sniper', 0.9, 0.02, 0.18],
+  ];
+  const heldGuns = gunSpecs.map(([name, sc, py, pz]) => {
+    const asset = bbModels[name];
+    if (!asset?.group) return null;
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.scale.setScalar(sc);
+    model.position.set(0, py, pz);
+    model.visible = false;
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.userData.shared = true;
+      }
+    });
+    prop.add(model);
+    return model;
+  });
+  group.add(prop);
   const sword = buildSword().group;
+  if (bbModels.ember_blade?.group) {
+    sword.traverse((o) => { if (o.isMesh) o.userData.shared = true; });
+  }
   sword.visible = false;
   group.add(sword);
-  const legs = [-1, 1].map((side) => {
-    box(0.32 * side, 1.09, 0, 0.14, 0.64, 0.2, survivor.coat);
-    return box(0.13 * side, 0.4, 0, 0.21, 0.8, 0.23, 0x344257);
-  });
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 72;
@@ -63,7 +145,7 @@ function avatar(name, id) {
   label.scale.set(2, 0.28, 1);
   label.position.y = 2.12;
   group.add(label);
-  return { group, legs, prop, sword, setHealth, swing: 1, target: new THREE.Vector3(), yaw: 0 };
+  return { group, legs, prop, propBox, heldGuns, sword, setHealth, swing: 1, target: new THREE.Vector3(), yaw: 0 };
 }
 
 export function setupMultiplayer(context) {
@@ -207,11 +289,15 @@ export function setupMultiplayer(context) {
     if (!peers.has(id)) return;
     const { group } = peers.get(id);
     scene.remove(group);
+    const disposedMats = new Set();
     group.traverse(part => {
-      if (!part.material) return;
-      if (!part.isSprite) part.geometry.dispose();
-      part.material.map?.dispose();
-      part.material.dispose();
+      if (!part.material || part.userData?.shared) return;
+      if (!part.isSprite && !part.userData?.sharedGeo) part.geometry.dispose();
+      if (!part.userData?.sharedTex) part.material.map?.dispose();
+      if (!disposedMats.has(part.material)) {
+        disposedMats.add(part.material);
+        part.material.dispose();
+      }
     });
     peers.delete(id);
   }
@@ -333,7 +419,12 @@ export function setupMultiplayer(context) {
       peer.down = p.down;
       peer.sword.visible = p.gun === 3;
       peer.prop.visible = !peer.sword.visible;
-      peer.prop.scale.z = [1, 0.42, 1.35][p.gun] ?? 1;
+      if (!peer.sword.visible) {
+        const activeGun = peer.heldGuns[p.gun] ?? null;
+        for (const m of peer.heldGuns) if (m) m.visible = m === activeGun;
+        peer.propBox.visible = !activeGun;
+        peer.propBox.scale.z = [1, 0.42, 1.35][p.gun] ?? 1;
+      }
       if (peer.shots !== undefined && peer.shots !== p.shots) {
         if (peer.sword.visible) peer.swing = 0;
         else peer.prop.rotation.x = 0.28;

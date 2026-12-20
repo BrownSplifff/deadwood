@@ -1,5 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, pick, rayCapsuleT, raySphereT } from './util.js';
+import { bbModels } from './model-pack.js';
 
 // =====================================================================================
 //  Infected zombie dogs: desert packs. Fast, low health. They circle the player and dart in
@@ -49,6 +50,26 @@ const eyeMat = new THREE.MeshBasicMaterial({ color: 0xc8ff40 });
 const sore = mat(0x4a6a1a, 0x0a2000), raw = mat(0x6a1a14);
 
 function buildDog() {
+  const asset = bbModels.dog;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared across packs.
+    const root = new THREE.Group();
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = false;
+      }
+    });
+    root.add(model);
+    const body = model.getObjectByName('body');
+    const head = model.getObjectByName('head');
+    const tail = model.getObjectByName('tail');
+    const legs = ['leg_fl', 'leg_fr', 'leg_bl', 'leg_br'].map((n) => ({ hp: model.getObjectByName(n), kn: null }));
+    if (body && head && tail && legs.every((l) => l.hp)) {
+      return { root, body, neck: head, head, jaw: null, legs, tail, tailBaseX: 0 };
+    }
+  }
   const fur = mat(pick(FUR));
   const root = new THREE.Group(), body = new THREE.Group(); body.position.y = 0.62; root.add(body);
   const b = new THREE.Mesh(G.body, fur); b.position.z = -0.15; b.castShadow = true; body.add(b);
@@ -71,7 +92,7 @@ function buildDog() {
     return { hp, kn };
   });
   const tail = new THREE.Group(); tail.position.set(0, 0.08, -0.58); body.add(tail); tail.add(new THREE.Mesh(G.tail, fur)); tail.rotation.x = -2.2;
-  return { root, body, neck, head, jaw, legs, tail };
+  return { root, body, neck, head, jaw, legs, tail, tailBaseX: -2.2 };
 }
 
 export class Dogs {
@@ -189,13 +210,13 @@ export class Dogs {
       P.legs.forEach((L, k) => {
         const off = gal ? (k < 2 ? 0 : Math.PI * 0.9) + (k % 2) * 0.3 : (k === 0 || k === 3 ? 0 : Math.PI);
         const sw = Math.sin(ph + off) * (0.25 + 0.6 * A);
-        L.hp.rotation.x = sw; L.kn.rotation.x = Math.max(0, -Math.cos(ph + off)) * 0.9 * A * (k < 2 ? -1 : 1);
+        L.hp.rotation.x = sw; if (L.kn) L.kn.rotation.x = Math.max(0, -Math.cos(ph + off)) * 0.9 * A * (k < 2 ? -1 : 1);
       });
       P.body.position.y = 0.62 + Math.abs(Math.sin(ph)) * 0.06 * A;
       P.body.rotation.x = gal ? Math.sin(ph) * 0.12 : 0;
       d.lunge = Math.max(0, d.lunge - dt);
-      P.neck.rotation.x = d.lunge > 0 ? -0.5 : 0.25 + Math.sin(ph * 0.5) * 0.08;
-      P.jaw.rotation.x = d.lunge > 0 || d.state === 'chase' ? 0.35 + Math.sin(t * 20) * 0.15 : 0.05;
-      P.tail.rotation.set(-2.2 + Math.sin(ph) * 0.2, 0, Math.sin(t * 6 + ph) * 0.4);
+      P.neck.rotation.x = d.lunge > 0 ? -0.5 : (P.jaw ? 0.25 : 0.08) + Math.sin(ph * 0.5) * 0.08;
+      if (P.jaw) P.jaw.rotation.x = d.lunge > 0 || d.state === 'chase' ? 0.35 + Math.sin(t * 20) * 0.15 : 0.05;
+      P.tail.rotation.set((P.tailBaseX ?? -2.2) + Math.sin(ph) * 0.2, 0, Math.sin(t * 6 + ph) * 0.4);
   }
 }
