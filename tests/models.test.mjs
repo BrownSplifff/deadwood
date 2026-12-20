@@ -408,6 +408,26 @@ test('pharaoh.glb decodes with Guardian boss pivots within low-end boss budget',
   disposeModelAsset(asset);
 });
 
+test('sentinel.glb decodes with Guardian pivots within multi-spawn low-end budget', async () => {
+  const file = await readFile(new URL('../lib/models/sentinel.glb', import.meta.url));
+  assert.ok(file.byteLength <= 56320, `sentinel.glb too large: ${file.byteLength} bytes`);
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'sentinel', preserveGroups: true, pixelArt: true });
+  for (const part of ['hips', 'torso', 'head', 'arm_l', 'el_l', 'arm_r', 'el_r', 'leg_l', 'kn_l', 'leg_r', 'kn_r']) {
+    assert.ok(asset.parts[part], `missing ${part} group`);
+  }
+  assert.ok(asset.stats.triangles <= 450, `too many tris: ${asset.stats.triangles}`);
+  assert.ok(asset.materials.length <= 2, `too many materials: ${asset.materials.length}`);
+  assert.ok(asset.textures.length <= 2, `too many textures: ${asset.textures.length}`);
+  assert.ok(asset.stats.drawCalls <= 11, `too many draw calls: ${asset.stats.drawCalls}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  assert.ok(Math.abs(asset.stats.minY) < 0.05, `feet should rest near Y=0, got minY=${asset.stats.minY}`);
+  assert.ok(asset.stats.size[1] >= 2.0 && asset.stats.size[1] <= 2.4, `unexpected height ${asset.stats.size[1]}`);
+  disposeModelAsset(asset);
+});
+
 test('all Blockbench GLB models embed non-blank PNG textures', async () => {
   for (const name of bbModelNames) {
     const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));

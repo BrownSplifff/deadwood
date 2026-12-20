@@ -38,7 +38,7 @@ class Guardian {
   // ---------------------------------------------------------------- model
   build(G) {
     const s = MCFG.scale, root = new THREE.Group();
-    const asset = this.isPharaoh ? bbModels.pharaoh : null;
+    const asset = this.isPharaoh ? bbModels.pharaoh : bbModels.sentinel;
     if (asset?.group && asset.materials?.length >= 2) {
       // Share cached geometry and 128x128 atlases; clone only the emissive material for phase/hit tint.
       const model = asset.group.clone(true);
@@ -58,7 +58,8 @@ class Guardian {
       const legLHp = model.getObjectByName('leg_l'), legLKn = model.getObjectByName('kn_l');
       const legRHp = model.getObjectByName('leg_r'), legRKn = model.getObjectByName('kn_r');
       if (hips && torso && head && armLSh && armLEl && armRSh && armREl && legLHp && legLKn && legRHp && legRKn) {
-        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x40ffd0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        const glowColor = this.isPharaoh ? 0x40ffd0 : 0xffa040;
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ color: glowColor, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
         glow.position.set(0, 0.17, 0.16); glow.scale.set(0.35, 0.18, 1); head.add(glow);
         root.add(model);
         root.scale.setScalar(s);
@@ -421,7 +422,7 @@ class Guardian {
         m.emisMat.emissive.setHex(0x65ffe3);
         m.emisMat.emissiveIntensity = 0.2 + m.eye * 1.35;
       } else {
-        m.emisMat.emissive.setHex(0x70ffd0);
+        m.emisMat.emissive.setHex(this.isPharaoh ? 0x70ffd0 : 0xff9c38);
         m.emisMat.emissiveIntensity = 0.15 + m.eye * 0.7;
       }
     }
