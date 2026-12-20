@@ -38,30 +38,46 @@ function adder(g) {
 
 function buildRifle() {
   const g = new THREE.Group(), add = adder(g), { dark, darker, wood, glove, sleeve, magw } = MAT;
-  add(B(0.052, 0.078, 0.36), dark, 0, 0, -0.03);
-  add(B(0.046, 0.022, 0.32), darker, 0, 0.045, -0.04);
-  add(B(0.058, 0.05, 0.24), wood, 0, -0.012, -0.32);
-  add(B(0.05, 0.03, 0.22), wood, 0, 0.032, -0.33);
-  add(C(0.009, 0.26), darker, 0, 0.056, -0.42, Math.PI / 2);
-  add(C(0.012, 0.46), darker, 0, 0, -0.56, Math.PI / 2);
-  add(C(0.017, 0.06), darker, 0, 0, -0.8, Math.PI / 2);
-  add(B(0.014, 0.034, 0.018), darker, 0, 0.065, -0.72);
-  add(B(0.004, 0.022, 0.004), darker, 0, 0.083, -0.72);
-  add(B(0.03, 0.016, 0.05), darker, 0, 0.062, -0.13);
-  add(B(0.004, 0.02, 0.004), darker, 0.008, 0.078, -0.13);
-  add(B(0.004, 0.02, 0.004), darker, -0.008, 0.078, -0.13);
-  add(B(0.042, 0.105, 0.05), wood, 0, -0.09, 0.12, -0.35);
-  add(B(0.046, 0.09, 0.27), wood, 0, -0.03, 0.31, 0.07);
-  add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.45, 0.07);
-  add(B(0.046, 0.03, 0.1), dark, 0, -0.055, 0);
-  const mag = new THREE.Group(); mag.position.set(0, -0.04, -0.08); g.add(mag);
-  add(B(0.04, 0.19, 0.06), magw, 0, -0.095, 0, 0.22, 0, 0, mag);
-  add(B(0.042, 0.02, 0.062), darker, 0, -0.005, 0, 0, 0, 0, mag);
+  const asset = bbModels.rifle;
+  let boltKick = null;
+  let mag = null;
+  if (asset?.group) {
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    g.add(model);
+    boltKick = model.getObjectByName('bolt') || model.getObjectByName('Bolt') || null;
+  } else {
+    add(B(0.052, 0.078, 0.36), dark, 0, 0, -0.03);
+    add(B(0.046, 0.022, 0.32), darker, 0, 0.045, -0.04);
+    add(B(0.058, 0.05, 0.24), wood, 0, -0.012, -0.32);
+    add(B(0.05, 0.03, 0.22), wood, 0, 0.032, -0.33);
+    add(C(0.009, 0.26), darker, 0, 0.056, -0.42, Math.PI / 2);
+    add(C(0.012, 0.46), darker, 0, 0, -0.56, Math.PI / 2);
+    add(C(0.017, 0.06), darker, 0, 0, -0.8, Math.PI / 2);
+    add(B(0.014, 0.034, 0.018), darker, 0, 0.065, -0.72);
+    add(B(0.004, 0.022, 0.004), darker, 0, 0.083, -0.72);
+    add(B(0.03, 0.016, 0.05), darker, 0, 0.062, -0.13);
+    add(B(0.004, 0.02, 0.004), darker, 0.008, 0.078, -0.13);
+    add(B(0.004, 0.02, 0.004), darker, -0.008, 0.078, -0.13);
+    add(B(0.042, 0.105, 0.05), wood, 0, -0.09, 0.12, -0.35);
+    add(B(0.046, 0.09, 0.27), wood, 0, -0.03, 0.31, 0.07);
+    add(B(0.05, 0.11, 0.02), darker, 0, -0.04, 0.45, 0.07);
+    add(B(0.046, 0.03, 0.1), dark, 0, -0.055, 0);
+    mag = new THREE.Group(); mag.position.set(0, -0.04, -0.08); g.add(mag);
+    add(B(0.04, 0.19, 0.06), magw, 0, -0.095, 0, 0.22, 0, 0, mag);
+    add(B(0.042, 0.02, 0.062), darker, 0, -0.005, 0, 0, 0, 0, mag);
+  }
   add(B(0.062, 0.07, 0.1), glove, 0, -0.105, 0.1);
   add(B(0.058, 0.058, 0.32), sleeve, 0.06, -0.15, 0.28, 0.05, -0.18, 0);
   add(B(0.075, 0.06, 0.12), glove, 0, -0.068, -0.32);
   add(B(0.06, 0.06, 0.4), sleeve, -0.075, -0.1, -0.1, 0, -0.3, 0);
-  return { group: g, magMesh: mag, magY: -0.04 };
+  return { group: g, magMesh: mag, magY: -0.04, boltKick, boltKickZ: boltKick ? boltKick.position.z : 0 };
 }
 function buildGlock() {
   const g = new THREE.Group(), add = adder(g), { darker, glove, sleeve, poly } = MAT;
@@ -347,6 +363,7 @@ export class Weapon {
       if (p > 0.84 && p < 0.92) pz += Math.sin((p - 0.84) / 0.08 * Math.PI) * 0.03;
     } else if (gun2.magMesh) { gun2.magMesh.position.y = gun2.magY; gun2.magMesh.visible = true; }
     if (gun2.slide) gun2.slide.position.z = gun2.slideZ + clamp(this.kick, 0, 1) * 0.032;
+    if (gun2.boltKick) gun2.boltKick.position.z = gun2.boltKickZ + clamp(this.kick, 0, 1) * 0.06;
     if (this.boltT && gun2.bolt) { // bolt action cycle
       const p = this.boltT / dd.rate;
       const k = p > 0.2 && p < 0.75 ? Math.sin((p - 0.2) / 0.55 * Math.PI) : 0;
