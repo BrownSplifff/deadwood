@@ -1,6 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
 import { cities, cityWeight, planCities, buildBlock } from './wasteland.js';
-import { models, detailTerrain } from './model-pack.js';
+import { models, bbModels, detailTerrain } from './model-pack.js';
 import { clamp, lerp, smoothstep, hash2, mulberry32, mergeGeos, mergeUV, part, rayCircleT } from './util.js';
 import { makeCorpse, makeHangedBody } from './zombies.js';
 import { SPAWN, biomeWeights, desertWeight, wasteWeight, ringWeight, trailDist, edgeDist, dominantBiome, atmosphereAt } from './biomes.js';
@@ -788,12 +788,16 @@ export function createWorld(scene) {
   });
   const cityMat = new THREE.MeshLambertMaterial({ flatShading: true });
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  let pineMesh = null;
+  if (bbModels.pine?.group) bbModels.pine.group.traverse((o) => { if (!pineMesh && o.isMesh) pineMesh = o; });
+  const pineMat = pineMesh?.material ?? null;
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
     groundMat.specular.setScalar(0.018 + wet * 0.065);
     vcMat.color.setScalar(1 - wet * 0.17);
+    if (pineMat) pineMat.color.setScalar(1 - wet * 0.17);
   };
-  const treeGeo = models.pine ?? (() => {
+  const treeGeo = pineMesh?.geometry ?? models.pine ?? (() => {
     const parts = [{ geo: new THREE.CylinderGeometry(0.17, 0.32, 3.2, 6).translate(0, 1.6, 0), color: 0x3a281a }];
     [[2.5, 3.2, 1.7], [2.1, 3.0, 3.5], [1.7, 2.8, 5.3], [1.25, 2.6, 7.0], [0.8, 2.4, 8.7]].forEach(([r, h, y], i) => {
       parts.push({ geo: new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0), color: new THREE.Color(0x0f2c1a).lerp(new THREE.Color(0x1d4a2a), i / 4).getHex() });
@@ -1468,7 +1472,7 @@ export function createWorld(scene) {
     // trees and dead trees: matrices are stored, and re-split every few metres into a full-detail
     // set (near), a low-poly set (mid range) and nothing at all beyond the fog
     const lods = [];
-    const makeLod = (T, nearGeo, farGeo, yOff) => {
+    const makeLod = (T, nearGeo, farGeo, yOff, nearMat = vcMat) => {
       if (!T.length) return;
       const n = T.length, mats = new Float32Array(n * 16), cols = new Float32Array(n * 3), xs = new Float32Array(n), zs = new Float32Array(n);
       T.forEach((t, i) => {
@@ -1476,17 +1480,18 @@ export function createWorld(scene) {
         m4.compose(p4, q4, s4); m4.toArray(mats, i * 16);
         const tint = t.tint || 1; cols[i * 3] = tint; cols[i * 3 + 1] = tint; cols[i * 3 + 2] = tint; xs[i] = t.x; zs[i] = t.z;
       });
-      const mk = (geo, shadow) => {
-        const m = new THREE.InstancedMesh(geo, vcMat, n);
+      const mk = (geo, mat, shadow) => {
+        const m = new THREE.InstancedMesh(geo, mat, n);
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.boundingSphere = new THREE.Sphere(new THREE.Vector3(-HALF + cx * CH + CH / 2, 8, -HALF + cz * CH + CH / 2), nearGeo === ancientGeo ? 105 : 82);
         m.castShadow = shadow; m.receiveShadow = true; m.count = 0;
+        if (mat === pineMat) m.userData.shared = true;
         g.add(m); return m;
       };
-      lods.push({ n, mats, cols, xs, zs, near: mk(nearGeo, true), far: mk(farGeo, false) });
+      lods.push({ n, mats, cols, xs, zs, near: mk(nearGeo, nearMat, true), far: mk(farGeo, vcMat, false) });
     };
-    makeLod(D.trees.filter((t) => t.q < frac && !t.radius), treeGeo, treeLowGeo, -0.2);
+    makeLod(D.trees.filter((t) => t.q < frac && !t.radius), treeGeo, treeLowGeo, -0.2, pineMat || vcMat);
     makeLod(D.trees.filter((t) => t.q < frac && t.radius), ancientGeo, ancientLowGeo, -0.1);
     const twisted = t => models.twisted_tree && hash2(t.x, t.z, 574) < 0.45;
     makeLod(D.deadTrees.filter(t => !twisted(t)), deadTreeGeo, deadTreeLowGeo, -0.15);
