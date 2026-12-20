@@ -312,3 +312,24 @@ test('survivor.glb decodes with articulated pivots within low-end budget', async
   assert.ok(torsoBox.max.z > 0.3, `backpack should sit on +Z, got maxZ=${torsoBox.max.z}`);
   disposeModelAsset(asset);
 });
+
+test('camel.glb decodes with articulated mount pivots within low-end budget', async () => {
+  const file = await readFile(new URL('../lib/models/camel.glb', import.meta.url));
+  assert.ok(file.byteLength <= 61440, `camel.glb too large: ${file.byteLength} bytes`);
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'camel', preserveGroups: true, pixelArt: true });
+  for (const part of ['body', 'neck', 'head', 'leg_fl', 'leg_fr', 'leg_bl', 'leg_br', 'tail']) {
+    assert.ok(asset.parts[part], `missing ${part} group`);
+  }
+  assert.ok(asset.stats.triangles <= 650, `too many tris: ${asset.stats.triangles}`);
+  assert.equal(asset.materials.length, 1, `expected 1 shared material, got ${asset.materials.length}`);
+  assert.equal(asset.textures.length, 1, `expected 1 shared texture, got ${asset.textures.length}`);
+  assert.ok(asset.stats.drawCalls <= 8, `too many draw calls: ${asset.stats.drawCalls}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  assert.ok(Math.abs(asset.stats.minY) < 0.05, `feet should rest near Y=0, got minY=${asset.stats.minY}`);
+  const headBox = new THREE.Box3().setFromObject(asset.parts.head);
+  assert.ok(headBox.max.z > 1.1, `head should face +Z, got maxZ=${headBox.max.z}`);
+  disposeModelAsset(asset);
+});

@@ -80,6 +80,30 @@ function horse(color) {
   });
   return { root, body, neck, head, tail, legs, coat };
 }
+function camel() {
+  const asset = bbModels.camel;
+  if (asset?.group && asset.materials?.[0]) {
+    // Share geometry, material, and 128x128 atlas across every spawned camel.
+    const root = new THREE.Group();
+    const model = asset.group.clone(true);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = o.name === 'body_mesh';
+        o.receiveShadow = false;
+      }
+    });
+    root.add(model);
+    const body = model.getObjectByName('body');
+    const neck = model.getObjectByName('neck');
+    const head = model.getObjectByName('head');
+    const tail = model.getObjectByName('tail');
+    const legs = ['leg_fr', 'leg_fl', 'leg_br', 'leg_bl'].map((n) => ({ hp: model.getObjectByName(n), kn: null }));
+    if (body && neck && head && tail && legs.every((l) => l.hp)) {
+      return { root, body, neck, head, tail, legs };
+    }
+  }
+  return buildCamel();
+}
 export class Animals {
   constructor(scene, world, audio, npcs, plan, camp) {
     Object.assign(this, { scene, world, audio, npcs });
@@ -128,7 +152,7 @@ export class Animals {
     this.records.set(id, a);
   }
   attach(a) {
-    const p = a.species === 'horse' ? horse(a.color) : buildCamel();
+    const p = a.species === 'horse' ? horse(a.color) : camel();
     p.eyes = [-1, 1].map((side) => part(p.head, eye, side * 0.17, 0.02, 0.24, 0.045, 0.045, 0.045));
     p.patches = Array.from({ length: 9 }, (_, i) => part(p.body, dark, (i % 2 ? -1 : 1) * (a.species === 'camel' ? 0.5 : 0.35), 0.1 + (i % 3) * 0.07, Math.floor(i / 2) * 0.31 - 0.6, 0.04, 0.034, 0.18));
     p.root.position.set(a.x, a.y, a.z);

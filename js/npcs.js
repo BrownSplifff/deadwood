@@ -381,7 +381,7 @@ export class NPCs {
       // pacing gait: both legs on one side move together
       const sw = Math.sin(m.ph + (i % 2 ? Math.PI : 0)) * 0.45 * A;
       L.hp.rotation.x = lerp(sw, i < 2 ? -1.45 : 1.45, s);
-      L.kn.rotation.x = lerp(Math.max(0, -sw) * 0.6, i < 2 ? 2.7 : -2.7, s);
+      if (L.kn) L.kn.rotation.x = lerp(Math.max(0, -sw) * 0.6, i < 2 ? 2.7 : -2.7, s);
     });
     P.neck.rotation.x = 0.55 + Math.sin(m.ph) * 0.06 * A - s * 0.15;
     P.head.rotation.set(-0.5 + Math.sin(t * 0.7 + m.ph) * 0.08, Math.sin(t * 0.3 + m.ph) * 0.5, 0);
