@@ -333,3 +333,31 @@ test('camel.glb decodes with articulated mount pivots within low-end budget', as
   assert.ok(headBox.max.z > 1.1, `head should face +Z, got maxZ=${headBox.max.z}`);
   disposeModelAsset(asset);
 });
+
+test('cultist.glb decodes with articulated ritual pivots within low-end budget', async () => {
+  const file = await readFile(new URL('../lib/models/cultist.glb', import.meta.url));
+  assert.ok(file.byteLength <= 61440, `cultist.glb too large: ${file.byteLength} bytes`);
+  const dv = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const jsonLen = dv.getUint32(12, true);
+  const doc = JSON.parse(new TextDecoder().decode(file.subarray(20, 20 + jsonLen)));
+  assert.ok(doc.images?.length >= 1, 'missing embedded images');
+  for (const img of doc.images) {
+    const bv = doc.bufferViews?.[img.bufferView];
+    assert.ok(bv && bv.byteLength > 512, `embedded PNG too small (${bv?.byteLength} B); possible blank export`);
+  }
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'cultist', preserveGroups: true, pixelArt: true });
+  for (const part of ['body', 'skirt', 'torso', 'head', 'arm_l', 'arm_r']) {
+    assert.ok(asset.parts[part], `missing ${part} group`);
+  }
+  assert.ok(asset.stats.triangles <= 650, `too many tris: ${asset.stats.triangles}`);
+  assert.ok(asset.materials.length <= 2, `too many materials: ${asset.materials.length}`);
+  assert.ok(asset.textures.length <= 2, `too many textures: ${asset.textures.length}`);
+  assert.ok(asset.stats.drawCalls <= 5, `too many draw calls: ${asset.stats.drawCalls}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  assert.ok(Math.abs(asset.stats.minY) < 0.05, `robe hem should rest near Y=0, got minY=${asset.stats.minY}`);
+  assert.ok(asset.stats.size[1] >= 1.95 && asset.stats.size[1] <= 2.35, `unexpected height ${asset.stats.size[1]}`);
+  disposeModelAsset(asset);
+});
