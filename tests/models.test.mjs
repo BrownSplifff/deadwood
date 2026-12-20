@@ -470,6 +470,42 @@ for (const [name, maxBytes, maxDraws, maxW] of [
   });
 }
 
+test('machete.glb decodes within low-end Brute weapon budget', async () => {
+  const file = await readFile(new URL('../lib/models/machete.glb', import.meta.url));
+  assert.ok(file.byteLength <= 25600, `machete.glb too large: ${file.byteLength} bytes`);
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'machete', preserveGroups: false, pixelArt: true });
+  assert.ok(asset.stats.triangles <= 180, `machete too many tris: ${asset.stats.triangles}`);
+  assert.equal(asset.stats.drawCalls, 1, `machete expected 1 draw call, got ${asset.stats.drawCalls}`);
+  assert.equal(asset.materials.length, 1, `machete expected 1 material, got ${asset.materials.length}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  disposeModelAsset(asset);
+});
+
+for (const [name, maxBytes, maxTris, maxW] of [
+  ['canned', 20480, 120, 0.3],
+  ['water', 22528, 140, 0.35],
+  ['grain', 22528, 140, 0.45],
+]) {
+  test(`${name}.glb decodes within low-end ration pickup budget`, async () => {
+    const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
+    assert.ok(file.byteLength <= maxBytes, `${name}.glb too large: ${file.byteLength} bytes`);
+    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+    const asset = decodeBlockbenchModel(bytes, { name, preserveGroups: false, pixelArt: true });
+    assert.ok(asset.stats.triangles <= maxTris, `${name} too many tris: ${asset.stats.triangles}`);
+    assert.equal(asset.stats.drawCalls, 1, `${name} expected 1 draw call, got ${asset.stats.drawCalls}`);
+    assert.equal(asset.materials.length, 1, `${name} expected 1 material, got ${asset.materials.length}`);
+    for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+      assert.ok(Number.isFinite(v), 'non-finite bound');
+    }
+    assert.ok(Math.abs(asset.stats.minY) < 0.05, `${name} should rest near Y=0, got minY=${asset.stats.minY}`);
+    assert.ok(asset.stats.size[0] <= maxW && asset.stats.size[2] <= maxW, `${name} unexpected footprint ${asset.stats.size}`);
+    disposeModelAsset(asset);
+  });
+}
+
 test('all Blockbench GLB models embed non-blank PNG textures', async () => {
   for (const name of bbModelNames) {
     const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));

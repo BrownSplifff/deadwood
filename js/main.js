@@ -498,7 +498,7 @@ function itemMesh(type, g) {
 }
 const glowCache = {};
 function glowFor(type) { return glowCache[type] || (glowCache[type] = new THREE.SpriteMaterial({ map: glowTex, color: ITEMS[type].color, transparent: true, opacity: type === 'eye' || type === 'seal' ? 0.7 : 0.35, depthWrite: false, blending: THREE.AdditiveBlending })); }
-const SUP_MODEL = { ammo: 'ammo_box', med: 'medkit', battery: 'battery' };
+const SUP_MODEL = { ammo: 'ammo_box', med: 'medkit', battery: 'battery', canned: 'canned', water: 'water', grain: 'grain' };
 function addSupply(type, x, z, y, meta) {
   const S = SUP[type] || SUP.ammo, g = new THREE.Group();
   const bbName = SUP_MODEL[type];

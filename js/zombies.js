@@ -1,4 +1,4 @@
-import { models } from './model-pack.js';
+import { models, bbModels } from './model-pack.js';
 import { advanceForce } from './ultimate.js';
 import { TWISTED, poseTwisted } from './twisted.js';
 import * as THREE from '../lib/three.module.min.js';
@@ -173,7 +173,22 @@ export function buildModel(type, shadow, desert = false) {
     return { hp, kn, stump };
   };
   const armL = mkArm(-1), armR = mkArm(1), legL = mkLeg(-1), legR = mkLeg(1);
-  if (brute) armR.el.add(mesh(GEO.machete, mat(0xffffff), shadow));
+  if (brute) {
+    if (bbModels.machete?.group) {
+      // Share cached geometry, material, and 64x64 atlas; keep Brute machete shadow-free.
+      const m = bbModels.machete.group.clone(true);
+      m.position.set(0, -0.41, 0.03);
+      m.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.userData.shared = true;
+      });
+      armR.el.add(m);
+    } else {
+      armR.el.add(mesh(GEO.machete, mat(0xffffff), shadow));
+    }
+  }
   if (type === 'twisted') { armL.sh.scale.y = 1.27; armR.sh.scale.y = 1.36; legL.hp.scale.y = 0.87; }
   let s;
   if (brute) { s = 1.5; root.scale.setScalar(s); }
@@ -243,7 +258,7 @@ export class Zombies {
 
   setShadows(on) {
     this.shadows = on;
-    for (const z of this.list) z.parts.root.traverse((o) => { if (o.isMesh) o.castShadow = on; });
+    for (const z of this.list) z.parts.root.traverse((o) => { if (o.isMesh && !o.userData?.shared) o.castShadow = on; });
   }
 
   count(tag) { let n = 0; for (const z of this.list) if (!z.dead && (!tag || z.tag === tag)) n++; return n; }
