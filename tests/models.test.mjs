@@ -428,6 +428,26 @@ test('sentinel.glb decodes with Guardian pivots within multi-spawn low-end budge
   disposeModelAsset(asset);
 });
 
+test('waystone.glb decodes with monolith and crystal groups within prop budget', async () => {
+  const file = await readFile(new URL('../lib/models/waystone.glb', import.meta.url));
+  assert.ok(file.byteLength <= 46080, `waystone.glb too large: ${file.byteLength} bytes`);
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'waystone', preserveGroups: true, pixelArt: true });
+  for (const part of ['monolith', 'crystal']) {
+    assert.ok(asset.parts[part], `missing ${part} group`);
+  }
+  assert.ok(asset.stats.triangles <= 350, `too many tris: ${asset.stats.triangles}`);
+  assert.ok(asset.materials.length <= 2, `too many materials: ${asset.materials.length}`);
+  assert.ok(asset.textures.length <= 2, `too many textures: ${asset.textures.length}`);
+  assert.ok(asset.stats.drawCalls <= 3, `too many draw calls: ${asset.stats.drawCalls}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  assert.ok(Math.abs(asset.stats.minY) < 0.05, `plinth should rest near Y=0, got minY=${asset.stats.minY}`);
+  assert.ok(asset.stats.size[1] >= 3.6 && asset.stats.size[1] <= 4.8, `unexpected height ${asset.stats.size[1]}`);
+  disposeModelAsset(asset);
+});
+
 test('all Blockbench GLB models embed non-blank PNG textures', async () => {
   for (const name of bbModelNames) {
     const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
