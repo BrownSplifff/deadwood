@@ -1,4 +1,5 @@
 import { moveForce } from './ultimate.js';
+import { bbModels } from './model-pack.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, pick, mergeGeos, rayCapsuleT, raySphereT } from './util.js';
 
@@ -41,6 +42,35 @@ const lowCultist = mergeGeos([{ geo: new THREE.CylinderGeometry(0.22, 0.55, 1.6,
 const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 function buildCultist() {
+  const asset = bbModels.cultist;
+  if (asset?.group && asset.materials?.length) {
+    // Share geometry, materials, and 128x128 atlases across every ritual cultist.
+    const root = new THREE.Group();
+    const detail = asset.group.clone(true);
+    detail.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = o.name === 'skirt_mesh';
+        o.receiveShadow = false;
+        o.userData.shared = true;
+      }
+    });
+    const body = detail.getObjectByName('body');
+    const skirt = detail.getObjectByName('skirt');
+    const torso = detail.getObjectByName('torso');
+    const head = detail.getObjectByName('head');
+    const armL = detail.getObjectByName('arm_l');
+    const armR = detail.getObjectByName('arm_r');
+    if (body && skirt && torso && head && armL && armR) {
+      root.add(detail);
+      const dagger = new THREE.Mesh(G.dagger, mat(0x9aa0a8));
+      dagger.visible = false;
+      armR.add(dagger);
+      const low = new THREE.Mesh(lowCultist, vcMat);
+      low.visible = false;
+      root.add(low);
+      return { root, detail, body, skirt, torso, head, armL, armR, dagger, low };
+    }
+  }
   const robe = mat(pick(ROBES)), skin = mat(0x6a4a34);
   const root = new THREE.Group(), detail = new THREE.Group(); root.add(detail);
   const body = new THREE.Group(); detail.add(body);
