@@ -291,3 +291,24 @@ test('horse.glb decodes with articulated mount pivots within low-end budget', as
   assert.ok(headBox.max.z > 1.1, `head should face +Z, got maxZ=${headBox.max.z}`);
   disposeModelAsset(asset);
 });
+
+test('survivor.glb decodes with articulated pivots within low-end budget', async () => {
+  const file = await readFile(new URL('../lib/models/survivor.glb', import.meta.url));
+  assert.ok(file.byteLength <= 61440, `survivor.glb too large: ${file.byteLength} bytes`);
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'survivor', preserveGroups: true, pixelArt: true });
+  for (const part of ['torso', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r']) {
+    assert.ok(asset.parts[part], `missing ${part} group`);
+  }
+  assert.ok(asset.stats.triangles <= 650, `too many tris: ${asset.stats.triangles}`);
+  assert.equal(asset.materials.length, 1, `expected 1 shared material, got ${asset.materials.length}`);
+  assert.ok(asset.stats.drawCalls <= 6, `too many draw calls: ${asset.stats.drawCalls}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  assert.ok(Math.abs(asset.stats.minY) < 0.05, `boots should rest near Y=0, got minY=${asset.stats.minY}`);
+  assert.ok(asset.stats.size[1] >= 1.7 && asset.stats.size[1] <= 1.95, `unexpected height ${asset.stats.size[1]}`);
+  const torsoBox = new THREE.Box3().setFromObject(asset.parts.torso);
+  assert.ok(torsoBox.max.z > 0.3, `backpack should sit on +Z, got maxZ=${torsoBox.max.z}`);
+  disposeModelAsset(asset);
+});
