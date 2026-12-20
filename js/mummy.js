@@ -1,5 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, rayCapsuleT, raySphereT } from './util.js';
+import { bbModels } from './model-pack.js';
 
 // =====================================================================================
 //  THE ANCIENT MUMMY - desert boss, in the heart of the Great Pyramid.
@@ -36,7 +37,52 @@ class Guardian {
 
   // ---------------------------------------------------------------- model
   build(G) {
-    const s = MCFG.scale, root = new THREE.Group(), model = new THREE.Group(); root.add(model);
+    const s = MCFG.scale, root = new THREE.Group();
+    const asset = this.isPharaoh ? bbModels.pharaoh : null;
+    if (asset?.group && asset.materials?.length >= 2) {
+      // Share cached geometry and 128x128 atlases; clone only the emissive material for phase/hit tint.
+      const model = asset.group.clone(true);
+      const emisMat = asset.materials[1].clone();
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.material === asset.materials[1]) o.material = emisMat;
+        o.castShadow = o.name === 'torso_mesh';
+        o.receiveShadow = false;
+        o.userData.shared = true;
+      });
+      const hips = model.getObjectByName('hips');
+      const torso = model.getObjectByName('torso');
+      const head = model.getObjectByName('head');
+      const armLSh = model.getObjectByName('arm_l'), armLEl = model.getObjectByName('el_l');
+      const armRSh = model.getObjectByName('arm_r'), armREl = model.getObjectByName('el_r');
+      const legLHp = model.getObjectByName('leg_l'), legLKn = model.getObjectByName('kn_l');
+      const legRHp = model.getObjectByName('leg_r'), legRKn = model.getObjectByName('kn_r');
+      if (hips && torso && head && armLSh && armLEl && armRSh && armREl && legLHp && legLKn && legRHp && legRKn) {
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x40ffd0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        glow.position.set(0, 0.17, 0.16); glow.scale.set(0.35, 0.18, 1); head.add(glow);
+        root.add(model);
+        root.scale.setScalar(s);
+        this.scene.add(root);
+        this.G = G;
+        this.m = {
+          root, model, hips, torso, head,
+          armL: { sh: armLSh, el: armLEl, strip: null },
+          armR: { sh: armRSh, el: armREl, strip: null },
+          legL: { hp: legLHp, kn: legLKn },
+          legR: { hp: legRHp, kn: legRKn },
+          eyes: [], glow, waist: [], emisMat,
+          x: G.x, z: G.z, y: G.F, yaw: -Math.PI / 2,
+          state: this.defeated ? 'gone' : 'dormant', t: 0, hp: MCFG.guardHp, phase: 1, cool: 3, act: null, actT: 0, eye: 0, speed: 0, walk: 0,
+          summonCool: 6, hurtT: 0, deadT: 0, grab: null, slams: [],
+        };
+        if (this.defeated) root.visible = false;
+        this.pose(0);
+        this.place();
+        return;
+      }
+      emisMat.dispose();
+    }
+    const model = new THREE.Group(); root.add(model);
     const C = this.clothMat, cyl = (rt, rb, h, seg = 8) => new THREE.CylinderGeometry(rt, rb, h, seg);
     const hips = new THREE.Group(); hips.position.y = 0.95; model.add(hips);
     hips.add(new THREE.Mesh(cyl(0.2, 0.19, 0.25), C));
@@ -95,9 +141,10 @@ class Guardian {
     if (!this.m) return;
     this.scene.remove(this.m.root);
     this.m.root.traverse(node => {
-      if (node.isMesh && node.geometry !== this.stripGeo) node.geometry.dispose();
+      if (node.isMesh && node.geometry !== this.stripGeo && !node.userData?.shared) node.geometry.dispose();
       if (node.isSprite) node.material.dispose();
     });
+    this.m.emisMat?.dispose();
     this.clearProjectiles();
     this.m = null;
   }
@@ -366,6 +413,18 @@ class Guardian {
   applyEyes() {
     const m = this.m;
     m.eyes.forEach((e) => e.material.color.setRGB(m.eye * 0.3, m.eye * 1.0, m.eye * 0.85));
+    if (m.emisMat) {
+      if (m.hurtT > 0) {
+        m.emisMat.emissive.setHex(0xfff2cc);
+        m.emisMat.emissiveIntensity = 1.8;
+      } else if (m.phase === 2) {
+        m.emisMat.emissive.setHex(0x65ffe3);
+        m.emisMat.emissiveIntensity = 0.2 + m.eye * 1.35;
+      } else {
+        m.emisMat.emissive.setHex(0x70ffd0);
+        m.emisMat.emissiveIntensity = 0.15 + m.eye * 0.7;
+      }
+    }
     m.glow.material.opacity = m.eye * 0.9;
   }
   pose(dt, t = 0) {
@@ -394,7 +453,8 @@ class Guardian {
     m.armL.el.rotation.x = eL; m.armR.el.rotation.x = eR;
     m.torso.rotation.set(lean, Math.sin(ph * 0.5) * 0.08 * A, 0);
     m.head.rotation.set(headX, 0, headZ);
-    m.armL.strip.rotation.x = Math.sin(t * 3) * 0.3; m.armR.strip.rotation.x = Math.sin(t * 3 + 1) * 0.3;
+    if (m.armL.strip) m.armL.strip.rotation.x = Math.sin(t * 3) * 0.3;
+    if (m.armR.strip) m.armR.strip.rotation.x = Math.sin(t * 3 + 1) * 0.3;
     m.waist.forEach((s, i) => { s.rotation.x = Math.sin(t * 2.4 + i) * 0.25 * (0.4 + A); });
   }
 }
@@ -405,6 +465,7 @@ function turn(a, b, max) { let d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
 export class Mummy extends Guardian {
   constructor(...args) {
     super(...args);
+    this.isPharaoh = true;
     this.wings = [new Guardian(...args), new Guardian(...args)];
     this.actors = [this, ...this.wings];
     for (const actor of this.actors) actor.encounter = this;
