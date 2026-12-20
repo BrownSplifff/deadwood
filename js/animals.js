@@ -1,6 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { hash2, clamp, rayCapsuleT } from './util.js';
 import { buildCamel } from './npcs.js';
+import { bbModels } from './model-pack.js';
 
 export const SPECIES = {
   horse: { hp: 120, walk: 8, run: 18, radius: 0.83, eye: 2.25, jump: true },
@@ -27,6 +28,31 @@ function part(parent, mat, x, y, z, sx, sy, sz) {
   return mesh;
 }
 function horse(color) {
+  const asset = bbModels.horse;
+  if (asset?.group && asset.materials?.[0]) {
+    // Share geometry and 128x128 atlas; clone one lightweight material per horse for breed/infection tinting.
+    const root = new THREE.Group();
+    const model = asset.group.clone(true);
+    const coat = asset.materials[0].clone();
+    coat.color.setHex(color);
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.material = coat;
+        o.castShadow = o.name === 'body_mesh';
+        o.receiveShadow = false;
+      }
+    });
+    root.add(model);
+    const body = model.getObjectByName('body');
+    const neck = model.getObjectByName('neck');
+    const head = model.getObjectByName('head');
+    const tail = model.getObjectByName('tail');
+    const legs = ['leg_fr', 'leg_fl', 'leg_br', 'leg_bl'].map((n) => ({ hp: model.getObjectByName(n), kn: null }));
+    if (body && neck && head && tail && legs.every((l) => l.hp)) {
+      return { root, body, neck, head, tail, legs, coat };
+    }
+    coat.dispose();
+  }
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); body.position.y = 1.24;
   const coat = new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -248,7 +274,7 @@ export class Animals {
       p.legs.forEach((leg, i) => {
         const swing = Math.sin(a.ph + (i === 0 || i === 3 ? Math.PI : 0)) * gait;
         leg.hp.rotation.x = swing * (0.58 + a.hurt * 0.22) + a.sit * (i < 2 ? -1.3 : 1.3);
-        leg.kn.rotation.x = Math.max(0, -swing) * 0.7 + a.sit * (i < 2 ? 2.3 : -2.3);
+        if (leg.kn) leg.kn.rotation.x = Math.max(0, -swing) * 0.7 + a.sit * (i < 2 ? 2.3 : -2.3);
       });
       p.tail.rotation.z = Math.sin(a.ph * 0.7) * 0.22;
       p.coat.color.setHex(a.color).lerp(infection, a.flesh * 0.075);
