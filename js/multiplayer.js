@@ -1,5 +1,6 @@
 import { replicas } from './replicas.js';
 import { SWORD, buildSword, swordPose } from './sword.js';
+import { bbModels } from './model-pack.js';
 import * as THREE from '../lib/three.module.min.js';
 
 export const SURVIVORS = {
@@ -31,7 +32,33 @@ function avatar(name, id) {
   if (survivor.style === 'beard') box(0, 1.49, -0.13, 0.29, 0.14, 0.12, survivor.hair);
   box(0, 0.85, 0, 0.49, 0.075, 0.34, 0x292624);
   box(0, 1.15, 0.21, 0.39, 0.49, 0.19, 0x685037);
-  const prop = box(0.26, 1.15, -0.36, 0.095, 0.12, 0.68, 0x20242a);
+  const prop = new THREE.Group();
+  prop.position.set(0.26, 1.15, -0.36);
+  const propBox = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.12, 0.68), new THREE.MeshLambertMaterial({ color: 0x20242a }));
+  prop.add(propBox);
+  const gunSpecs = [
+    ['rifle', 0.85, 0.02, 0.14],
+    ['glock', 1.0, 0.05, 0.05],
+    ['sniper', 0.9, 0.02, 0.18],
+  ];
+  const heldGuns = gunSpecs.map(([name, sc, py, pz]) => {
+    const asset = bbModels[name];
+    if (!asset?.group) return null;
+    // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared.
+    const model = asset.group.clone(true);
+    model.scale.setScalar(sc);
+    model.position.set(0, py, pz);
+    model.visible = false;
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    prop.add(model);
+    return model;
+  });
+  group.add(prop);
   const sword = buildSword().group;
   sword.visible = false;
   group.add(sword);
@@ -63,7 +90,7 @@ function avatar(name, id) {
   label.scale.set(2, 0.28, 1);
   label.position.y = 2.12;
   group.add(label);
-  return { group, legs, prop, sword, setHealth, swing: 1, target: new THREE.Vector3(), yaw: 0 };
+  return { group, legs, prop, propBox, heldGuns, sword, setHealth, swing: 1, target: new THREE.Vector3(), yaw: 0 };
 }
 
 export function setupMultiplayer(context) {
@@ -333,7 +360,12 @@ export function setupMultiplayer(context) {
       peer.down = p.down;
       peer.sword.visible = p.gun === 3;
       peer.prop.visible = !peer.sword.visible;
-      peer.prop.scale.z = [1, 0.42, 1.35][p.gun] ?? 1;
+      if (!peer.sword.visible) {
+        const activeGun = peer.heldGuns[p.gun] ?? null;
+        for (const m of peer.heldGuns) if (m) m.visible = m === activeGun;
+        peer.propBox.visible = !activeGun;
+        peer.propBox.scale.z = [1, 0.42, 1.35][p.gun] ?? 1;
+      }
       if (peer.shots !== undefined && peer.shots !== p.shots) {
         if (peer.sword.visible) peer.swing = 0;
         else peer.prop.rotation.x = 0.28;
