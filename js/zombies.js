@@ -101,10 +101,24 @@ const TWISTED_EYE = new THREE.SphereGeometry(0.026, 5, 4);
 const TWISTED_EYE_MAT = new THREE.MeshBasicMaterial({ color: 0xd5d6a4 });
 const packMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
-export function buildModel(type, shadow, desert = false) {
+function sharedPartMesh(asset, partName, shadow) {
+  const node = asset?.parts?.[partName];
+  if (!node) return null;
+  let src = null;
+  node.traverse((o) => { if (!src && o.isMesh) src = o; });
+  if (!src) return null;
+  const o = new THREE.Mesh(src.geometry, src.material);
+  o.castShadow = shadow;
+  o.receiveShadow = false;
+  o.userData.shared = true;
+  return o;
+}
+
+export function buildModel(type, shadow, desert = false, allowBB = true) {
   if (!GEO) buildGeos();
   const brute = type === 'brute', civil = type === 'civil', giant = type === 'giant';
-  const rig = brute ? models.zombie_brute : type === 'walker' ? models.zombie_walker :
+  const bbRig = allowBB && type === 'walker' && bbModels.zombie_walker?.parts ? bbModels.zombie_walker : null;
+  const rig = bbRig ? null : brute ? models.zombie_brute : type === 'walker' ? models.zombie_walker :
     (type === 'runner' || type === 'sprinter') ? models.zombie_feral : null;
   const skin = mat(type === 'decayed' ? 0x869058 : type === 'twisted' ? 0x454540 : brute ? 0x8c8a7a : giant ? pick([0x9a9a8c, 0x8a8c80, 0xa49e90]) : civil ? pick(PALE) : desert ? pick(DSKIN) : pick(SKIN));
   const shirt = mat(type === 'decayed' ? 0x514138 : brute ? 0x3a3530 : desert ? pick(DCLOTH) : pick(SHIRT)), pants = mat(brute ? 0x2a2620 : desert ? pick(DCLOTH) : pick(PANTS));
@@ -112,20 +126,22 @@ export function buildModel(type, shadow, desert = false) {
   const model = new THREE.Group();
   root.add(model);
   const hips = new THREE.Group(); hips.position.y = 0.96; model.add(hips);
-  if (!rig) hips.add(mesh(GEO.pelvis, pants, shadow));
+  if (bbRig) hips.add(sharedPartMesh(bbRig, 'hips', shadow));
+  else if (!rig) hips.add(mesh(GEO.pelvis, pants, shadow));
   const torso = new THREE.Group(); torso.position.y = 0.08; hips.add(torso);
-  const tm = rig ? mesh(rig.Torso, packMaterial, shadow) : mesh(GEO.torso, shirt, shadow);
+  const tm = bbRig ? sharedPartMesh(bbRig, 'torso', shadow) : rig ? mesh(rig.Torso, packMaterial, shadow) : mesh(GEO.torso, shirt, shadow);
   torso.add(tm);
-  if (!rig && brute) {
+  if (!bbRig && !rig && brute) {
     tm.scale.set(1.55, 1.08, 1.7);
     torso.add(mesh(GEO.belly, skin, shadow));
     torso.add(mesh(GEO.apron, mat(0x8f8676), shadow));
-  } else if (!rig) {
+  } else if (!bbRig && !rig) {
     if (Math.random() < 0.3) hips.add(mesh(GEO.coat, shirt, shadow));
     if (type === 'twisted' || Math.random() < 0.4) torso.add(mesh(GEO.patch, mat(0x5a0d0d), false));
   }
   const headP = new THREE.Group(); headP.position.y = brute ? 0.62 : 0.6; torso.add(headP);
-  if (rig) headP.add(mesh(rig.Head, packMaterial, shadow));
+  if (bbRig) headP.add(sharedPartMesh(bbRig, 'head', shadow));
+  else if (rig) headP.add(mesh(rig.Head, packMaterial, shadow));
   else if (brute) headP.add(mesh(GEO.sack, mat(0x7a6a4a), shadow));
   else {
     headP.add(mesh(GEO.head, skin, shadow));
@@ -150,7 +166,8 @@ export function buildModel(type, shadow, desert = false) {
     headP.rotation.z = .34;
   }
   const limbS = brute ? 1.6 : 1;
-  const limb = (name, side, fallback, material, width) => {
+  const limb = (name, side, fallback, material, width, bbKey) => {
+    if (bbRig) return sharedPartMesh(bbRig, bbKey + (side < 0 ? '_l' : '_r'), shadow);
     if (rig) return mesh(rig[name + (side < 0 ? '_L' : '_R')], packMaterial, shadow);
     const segment = mesh(fallback, material, shadow);
     segment.scale.set(width, 1, width);
@@ -158,17 +175,17 @@ export function buildModel(type, shadow, desert = false) {
   };
   const mkArm = (side) => {
     const sh = new THREE.Group(); sh.position.set(side * (brute ? 0.4 : 0.285), 0.5, 0); torso.add(sh);
-    sh.add(limb('Arm', side, GEO.upperArm, shirt, limbS));
+    sh.add(limb('Arm', side, GEO.upperArm, shirt, limbS, 'arm'));
     const el = new THREE.Group(); el.position.y = -0.32; sh.add(el);
-    el.add(limb('Forearm', side, GEO.foreArm, skin, limbS));
+    el.add(limb('Forearm', side, GEO.foreArm, skin, limbS, 'el'));
     const stump = mesh(GEO.stump, mat(0xffffff), false); stump.position.y = -0.32; stump.visible = false; sh.add(stump);
     return { sh, el, stump };
   };
   const mkLeg = (side) => {
     const hp = new THREE.Group(); hp.position.set(side * (brute ? 0.15 : 0.105), -0.05, 0); hips.add(hp);
-    hp.add(limb('Thigh', side, GEO.thigh, pants, limbS * 0.95));
+    hp.add(limb('Thigh', side, GEO.thigh, pants, limbS * 0.95, 'leg'));
     const kn = new THREE.Group(); kn.position.y = -0.47; hp.add(kn);
-    kn.add(limb('Shin', side, GEO.shin, pants, limbS * 0.9));
+    kn.add(limb('Shin', side, GEO.shin, pants, limbS * 0.9, 'kn'));
     const stump = mesh(GEO.stump, mat(0xffffff), false); stump.position.y = -0.47; stump.scale.set(1.6, 1, 1.6); stump.visible = false; hp.add(stump);
     return { hp, kn, stump };
   };
@@ -183,6 +200,7 @@ export function buildModel(type, shadow, desert = false) {
         o.castShadow = false;
         o.receiveShadow = false;
         o.userData.shared = true;
+        o.userData.noShadow = true;
       });
       armR.el.add(m);
     } else {
@@ -211,9 +229,9 @@ function poseDead(p, k, fallDir, sp) {
   p.headP.rotation.set(-0.3 * k, 0, sp[2] * k);
 }
 
-/** Static corpse baked into a single mesh (1 draw call). */
+/** Static corpse baked into a single mesh (1 draw call). Uses vertex-colored fallback so bakeGroup works. */
 export function makeCorpse() {
-  const p = buildModel(Math.random() < 0.2 ? 'civil' : 'walker', false);
+  const p = buildModel(Math.random() < 0.2 ? 'civil' : 'walker', false, false, false);
   poseDead(p, 1, Math.random() < 0.6 ? -1 : 1, [rand(-0.8, 0.8), rand(-0.8, 0.8), rand(-0.6, 0.6)]);
   if (Math.random() < 0.3) p.armL.el.visible = false;
   if (Math.random() < 0.2) p.legR.kn.visible = false;
@@ -258,7 +276,7 @@ export class Zombies {
 
   setShadows(on) {
     this.shadows = on;
-    for (const z of this.list) z.parts.root.traverse((o) => { if (o.isMesh && !o.userData?.shared) o.castShadow = on; });
+    for (const z of this.list) z.parts.root.traverse((o) => { if (o.isMesh && !o.userData?.noShadow) o.castShadow = on; });
   }
 
   count(tag) { let n = 0; for (const z of this.list) if (!z.dead && (!tag || z.tag === tag)) n++; return n; }
