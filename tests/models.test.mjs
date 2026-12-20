@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from '../lib/three.module.min.js';
 import {
-  decodeModel, decodeBlockbenchModel, disposeModelAsset, detailTerrain, modelNames, bbModelNames, models,
+  decodeModel, decodeBlockbenchModel, disposeModelAsset, detailTerrain, modelNames, bbModelNames, models, bbModels,
 } from '../js/model-pack.js';
 import { Zombies } from '../js/zombies.js';
 
@@ -23,17 +23,47 @@ test('pack geometry has finite bounds, normals and vertex colours', () => {
   }
 });
 
-test('infected use shared pack meshes and independent damage pivots', () => {
-  const zombies = new Zombies(new THREE.Scene(), { hgt: () => 0, addBlood() {} }, { zHurt() {} }, { emit() {} });
-  for (const [type, name] of Object.entries({ walker: 'walker', runner: 'feral', sprinter: 'feral', brute: 'brute' })) {
-    const e = zombies.spawn(type, 0, 0);
-    const rig = models['zombie_' + name];
-    assert.equal(e.parts.headP.children[0].geometry, rig.Head);
-    assert.equal(e.parts.armL.el.children[0].geometry, rig.Forearm_L);
-    if (e.brute) continue;
-    zombies.damage(e, 1, 'armL');
-    assert.equal(e.parts.armL.el.visible, false);
-    assert.equal(zombies.spawn(type, 0, 0).parts.armL.el.visible, true);
+test('infected use shared pack meshes and independent damage pivots', async () => {
+  const loadBB = async (name, preserveGroups = true) => {
+    const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
+    return decodeBlockbenchModel(
+      file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
+      { name, preserveGroups, pixelArt: true },
+    );
+  };
+  bbModels.zombie_walker = await loadBB('zombie_walker');
+  bbModels.zombie_feral = await loadBB('zombie_feral');
+  bbModels.zombie_brute = await loadBB('zombie_brute');
+  bbModels.machete = await loadBB('machete', false);
+  const firstMesh = (node) => { let hit = null; node.traverse((o) => { if (!hit && o.isMesh) hit = o; }); return hit; };
+  try {
+    const zombies = new Zombies(new THREE.Scene(), { hgt: () => 0, addBlood() {} }, { zHurt() {} }, { emit() {} });
+    for (const [type, key] of Object.entries({ walker: 'zombie_walker', runner: 'zombie_feral', sprinter: 'zombie_feral', brute: 'zombie_brute' })) {
+      const e = zombies.spawn(type, 0, 0);
+      const asset = bbModels[key];
+      assert.equal(e.parts.headP.children[0].geometry, firstMesh(asset.parts.head).geometry);
+      assert.equal(e.parts.armL.el.children[0].geometry, firstMesh(asset.parts.el_l).geometry);
+      assert.equal(e.parts.headP.children[0].userData.shared, true);
+      zombies.setShadows(true);
+      assert.equal(e.parts.headP.children[0].castShadow, true);
+      if (e.brute) {
+        const macheteMesh = e.parts.armR.el.children.find((c) => !c.isMesh && firstMesh(c)?.userData?.noShadow);
+        assert.ok(macheteMesh, 'brute missing noShadow machete.glb');
+        assert.equal(firstMesh(macheteMesh).castShadow, false);
+        assert.equal(firstMesh(macheteMesh).userData.shared, true);
+      }
+      zombies.setShadows(false);
+      assert.equal(e.parts.headP.children[0].castShadow, false);
+      if (e.brute) continue;
+      zombies.damage(e, 1, 'armL');
+      assert.equal(e.parts.armL.el.visible, false);
+      assert.equal(zombies.spawn(type, 0, 0).parts.armL.el.visible, true);
+    }
+  } finally {
+    for (const k of ['zombie_walker', 'zombie_feral', 'zombie_brute', 'machete']) {
+      disposeModelAsset(bbModels[k]);
+      delete bbModels[k];
+    }
   }
 });
 
@@ -502,6 +532,32 @@ for (const [name, maxBytes, maxTris, maxW] of [
     }
     assert.ok(Math.abs(asset.stats.minY) < 0.05, `${name} should rest near Y=0, got minY=${asset.stats.minY}`);
     assert.ok(asset.stats.size[0] <= maxW && asset.stats.size[2] <= maxW, `${name} unexpected footprint ${asset.stats.size}`);
+    disposeModelAsset(asset);
+  });
+}
+
+for (const [name, maxBytes, maxTris] of [
+  ['zombie_walker', 56320, 500],
+  ['zombie_feral', 56320, 500],
+  ['zombie_brute', 61440, 550],
+]) {
+  test(`${name}.glb decodes with dismemberment pivots within horde budget`, async () => {
+    const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
+    assert.ok(file.byteLength <= maxBytes, `${name}.glb too large: ${file.byteLength} bytes`);
+    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+    const asset = decodeBlockbenchModel(bytes, { name, preserveGroups: true, pixelArt: true });
+    for (const part of ['hips', 'torso', 'head', 'arm_l', 'el_l', 'arm_r', 'el_r', 'leg_l', 'kn_l', 'leg_r', 'kn_r']) {
+      assert.ok(asset.parts[part], `missing ${part} group`);
+    }
+    assert.ok(asset.stats.triangles <= maxTris, `too many tris: ${asset.stats.triangles}`);
+    assert.equal(asset.materials.length, 1, `expected 1 shared material, got ${asset.materials.length}`);
+    assert.equal(asset.textures.length, 1, `expected 1 shared texture, got ${asset.textures.length}`);
+    assert.equal(asset.stats.drawCalls, 11, `expected 11 limb draw calls, got ${asset.stats.drawCalls}`);
+    for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+      assert.ok(Number.isFinite(v), 'non-finite bound');
+    }
+    assert.ok(Math.abs(asset.stats.minY) < 0.05, `feet should rest near Y=0, got minY=${asset.stats.minY}`);
+    assert.ok(asset.stats.size[1] >= 1.75 && asset.stats.size[1] <= 2.05, `unexpected height ${asset.stats.size[1]}`);
     disposeModelAsset(asset);
   });
 }
