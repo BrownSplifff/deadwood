@@ -788,14 +788,20 @@ export function createWorld(scene) {
   });
   const cityMat = new THREE.MeshLambertMaterial({ flatShading: true });
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  let pineMesh = null;
-  if (bbModels.pine?.group) bbModels.pine.group.traverse((o) => { if (!pineMesh && o.isMesh) pineMesh = o; });
+  const firstBBMesh = (key) => {
+    let hit = null;
+    if (bbModels[key]?.group) bbModels[key].group.traverse((o) => { if (!hit && o.isMesh) hit = o; });
+    return hit;
+  };
+  const pineMesh = firstBBMesh('pine'), deadMesh = firstBBMesh('dead_tree'), twistedMesh = firstBBMesh('twisted_tree');
   const pineMat = pineMesh?.material ?? null;
+  const deadMat = deadMesh?.material ?? null;
+  const twistedMat = twistedMesh?.material ?? null;
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
     groundMat.specular.setScalar(0.018 + wet * 0.065);
     vcMat.color.setScalar(1 - wet * 0.17);
-    if (pineMat) pineMat.color.setScalar(1 - wet * 0.17);
+    for (const m of [pineMat, deadMat, twistedMat]) if (m) m.color.setScalar(1 - wet * 0.17);
   };
   const treeGeo = pineMesh?.geometry ?? models.pine ?? (() => {
     const parts = [{ geo: new THREE.CylinderGeometry(0.17, 0.32, 3.2, 6).translate(0, 1.6, 0), color: 0x3a281a }];
@@ -835,7 +841,7 @@ export function createWorld(scene) {
     return mergeGeos(parts);
   };
   const ancientGeo = ancientTree(true), ancientLowGeo = ancientTree(false);
-  const deadTreeGeo = models.dead_tree ?? mergeGeos([
+  const deadTreeGeo = deadMesh?.geometry ?? models.dead_tree ?? mergeGeos([
     { geo: new THREE.CylinderGeometry(0.16, 0.34, 7.5, 6).translate(0, 3.75, 0), color: 0x2e2620 },
     { geo: new THREE.CylinderGeometry(0.06, 0.13, 2.6, 5).rotateZ(-Math.PI / 2 + 0.12).translate(1.25, 5.05, 0), color: 0x2e2620 },
     { geo: new THREE.CylinderGeometry(0.04, 0.09, 1.8, 5).rotateZ(0.9).translate(-0.7, 5.9, 0.1), color: 0x2a221c },
@@ -1486,16 +1492,17 @@ export function createWorld(scene) {
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.boundingSphere = new THREE.Sphere(new THREE.Vector3(-HALF + cx * CH + CH / 2, 8, -HALF + cz * CH + CH / 2), nearGeo === ancientGeo ? 105 : 82);
         m.castShadow = shadow; m.receiveShadow = true; m.count = 0;
-        if (mat === pineMat) m.userData.shared = true;
+        if (mat !== vcMat) m.userData.shared = true;
         g.add(m); return m;
       };
       lods.push({ n, mats, cols, xs, zs, near: mk(nearGeo, nearMat, true), far: mk(farGeo, vcMat, false) });
     };
     makeLod(D.trees.filter((t) => t.q < frac && !t.radius), treeGeo, treeLowGeo, -0.2, pineMat || vcMat);
     makeLod(D.trees.filter((t) => t.q < frac && t.radius), ancientGeo, ancientLowGeo, -0.1);
-    const twisted = t => models.twisted_tree && hash2(t.x, t.z, 574) < 0.45;
-    makeLod(D.deadTrees.filter(t => !twisted(t)), deadTreeGeo, deadTreeLowGeo, -0.15);
-    makeLod(D.deadTrees.filter(twisted), models.twisted_tree, deadTreeLowGeo, -0.15);
+    const twistedGeo = twistedMesh?.geometry ?? models.twisted_tree;
+    const twisted = t => twistedGeo && hash2(t.x, t.z, 574) < 0.45;
+    makeLod(D.deadTrees.filter(t => !twisted(t)), deadTreeGeo, deadTreeLowGeo, -0.15, deadMat || vcMat);
+    makeLod(D.deadTrees.filter(twisted), twistedGeo, deadTreeLowGeo, -0.15, twistedMat || vcMat);
     if (models.thorn_bush) {
       makeLod(D.bushes.map(b => ({ ...b, ry: b.a, radius: b.s * 1.1, height: b.s * 0.85, tint: b.t })),
         models.thorn_bush, bushGeo, -0.05);

@@ -562,22 +562,28 @@ for (const [name, maxBytes, maxTris] of [
   });
 }
 
-test('pine.glb decodes as single-mesh instancing-safe foliage within forest budget', async () => {
-  const file = await readFile(new URL('../lib/models/pine.glb', import.meta.url));
-  assert.ok(file.byteLength <= 46080, `pine.glb too large: ${file.byteLength} bytes`);
-  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-  const asset = decodeBlockbenchModel(bytes, { name: 'pine', preserveGroups: false, pixelArt: true });
-  assert.ok(asset.stats.triangles <= 420, `pine too many tris: ${asset.stats.triangles}`);
-  assert.equal(asset.stats.drawCalls, 1, `pine expected 1 draw call, got ${asset.stats.drawCalls}`);
-  assert.equal(asset.materials.length, 1, `pine expected 1 material, got ${asset.materials.length}`);
-  assert.equal(asset.textures.length, 1, `pine expected 1 texture, got ${asset.textures.length}`);
-  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
-    assert.ok(Number.isFinite(v), 'non-finite bound');
-  }
-  assert.ok(Math.abs(asset.stats.minY) < 0.05, `trunk base should rest near Y=0, got minY=${asset.stats.minY}`);
-  assert.ok(asset.stats.size[1] >= 10.5 && asset.stats.size[1] <= 11.5, `unexpected pine height ${asset.stats.size[1]}`);
-  disposeModelAsset(asset);
-});
+for (const [name, maxBytes, maxTris, minH, maxH] of [
+  ['pine', 46080, 420, 10.5, 11.5],
+  ['dead_tree', 40960, 380, 7.0, 8.2],
+  ['twisted_tree', 46080, 450, 7.0, 8.2],
+]) {
+  test(`${name}.glb decodes as single-mesh instancing-safe foliage within forest budget`, async () => {
+    const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
+    assert.ok(file.byteLength <= maxBytes, `${name}.glb too large: ${file.byteLength} bytes`);
+    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+    const asset = decodeBlockbenchModel(bytes, { name, preserveGroups: false, pixelArt: true });
+    assert.ok(asset.stats.triangles <= maxTris, `${name} too many tris: ${asset.stats.triangles}`);
+    assert.equal(asset.stats.drawCalls, 1, `${name} expected 1 draw call, got ${asset.stats.drawCalls}`);
+    assert.equal(asset.materials.length, 1, `${name} expected 1 material, got ${asset.materials.length}`);
+    assert.equal(asset.textures.length, 1, `${name} expected 1 texture, got ${asset.textures.length}`);
+    for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+      assert.ok(Number.isFinite(v), 'non-finite bound');
+    }
+    assert.ok(Math.abs(asset.stats.minY) < 0.05, `${name} trunk base should rest near Y=0, got minY=${asset.stats.minY}`);
+    assert.ok(asset.stats.size[1] >= minH && asset.stats.size[1] <= maxH, `${name} unexpected height ${asset.stats.size[1]}`);
+    disposeModelAsset(asset);
+  });
+}
 
 test('all Blockbench GLB models embed non-blank PNG textures', async () => {
   for (const name of bbModelNames) {
