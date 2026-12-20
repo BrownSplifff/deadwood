@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from '../lib/three.module.min.js';
 import {
-  decodeModel, decodeBlockbenchModel, disposeModelAsset, detailTerrain, modelNames, models,
+  decodeModel, decodeBlockbenchModel, disposeModelAsset, detailTerrain, modelNames, bbModelNames, models,
 } from '../js/model-pack.js';
 import { Zombies } from '../js/zombies.js';
 
@@ -360,4 +360,50 @@ test('cultist.glb decodes with articulated ritual pivots within low-end budget',
   assert.ok(Math.abs(asset.stats.minY) < 0.05, `robe hem should rest near Y=0, got minY=${asset.stats.minY}`);
   assert.ok(asset.stats.size[1] >= 1.95 && asset.stats.size[1] <= 2.35, `unexpected height ${asset.stats.size[1]}`);
   disposeModelAsset(asset);
+});
+
+test('worm.glb decodes with modular head, segment, and tail parts within low-end budget', async () => {
+  const file = await readFile(new URL('../lib/models/worm.glb', import.meta.url));
+  assert.ok(file.byteLength <= 56320, `worm.glb too large: ${file.byteLength} bytes`);
+  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  const asset = decodeBlockbenchModel(bytes, { name: 'worm', preserveGroups: true, pixelArt: true });
+  for (const part of ['head', 'segment', 'tail']) {
+    assert.ok(asset.parts[part], `missing ${part} group`);
+  }
+  const countTris = (obj) => {
+    let tris = 0;
+    obj.traverse((o) => {
+      if (o.isMesh && o.geometry) tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
+    });
+    return Math.round(tris);
+  };
+  assert.ok(countTris(asset.parts.segment) <= 120, `segment too heavy: ${countTris(asset.parts.segment)} tris`);
+  assert.ok(countTris(asset.parts.tail) <= 100, `tail too heavy: ${countTris(asset.parts.tail)} tris`);
+  assert.ok(asset.stats.triangles <= 550, `too many total tris: ${asset.stats.triangles}`);
+  assert.ok(asset.materials.length <= 2, `too many materials: ${asset.materials.length}`);
+  assert.ok(asset.textures.length <= 2, `too many textures: ${asset.textures.length}`);
+  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+    assert.ok(Number.isFinite(v), 'non-finite bound');
+  }
+  disposeModelAsset(asset);
+});
+
+test('all Blockbench GLB models embed non-blank PNG textures', async () => {
+  for (const name of bbModelNames) {
+    const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
+    const dv = new DataView(file.buffer, file.byteOffset, file.byteLength);
+    const jsonLen = dv.getUint32(12, true);
+    const binOff = 20 + jsonLen + 8;
+    const doc = JSON.parse(new TextDecoder().decode(file.subarray(20, 20 + jsonLen)));
+    assert.ok(doc.images?.length >= 1, `${name}.glb missing embedded images`);
+    doc.images.forEach((img, idx) => {
+      const bv = doc.bufferViews?.[img.bufferView];
+      const minBytes = idx === 0 ? 512 : 200;
+      assert.ok(bv && bv.byteLength > minBytes, `${name}.glb image[${idx}] bufferView too small (${bv?.byteLength} B); possible blank export`);
+      const png = file.subarray(binOff + (bv.byteOffset || 0), binOff + (bv.byteOffset || 0) + bv.byteLength);
+      const w = png.readUInt32BE(16);
+      const h = png.readUInt32BE(20);
+      assert.ok(w >= 64 && h >= 64, `${name}.glb image[${idx}] too small (${w}x${h}); possible placeholder export`);
+    });
+  }
 });

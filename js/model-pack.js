@@ -7,7 +7,7 @@ export const modelNames = [
   'zombie_walker', 'zombie_feral', 'zombie_brute', 'dead_tree', 'twisted_tree', 'pine',
   'thorn_bush', 'fern', 'fungal_cluster', 'dry_grass', 'forest_ground', 'desert_ground', 'wasteland_ground',
 ];
-export const bbModelNames = ['ember_blade', 'glock', 'rifle', 'sniper', 'dog', 'horse', 'survivor', 'camel', 'cultist'];
+export const bbModelNames = ['ember_blade', 'glock', 'rifle', 'sniper', 'dog', 'horse', 'survivor', 'camel', 'cultist', 'worm'];
 export const bbModelOpts = {
   ember_blade: { preserveGroups: true, pixelArt: true },
   glock: { preserveGroups: true, pixelArt: true },
@@ -18,6 +18,7 @@ export const bbModelOpts = {
   survivor: { preserveGroups: true, pixelArt: true },
   camel: { preserveGroups: true, pixelArt: true },
   cultist: { preserveGroups: true, pixelArt: true },
+  worm: { preserveGroups: true, pixelArt: true },
 };
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
