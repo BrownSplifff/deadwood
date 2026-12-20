@@ -117,9 +117,9 @@ function sharedPartMesh(asset, partName, shadow) {
 export function buildModel(type, shadow, desert = false, allowBB = true) {
   if (!GEO) buildGeos();
   const brute = type === 'brute', civil = type === 'civil', giant = type === 'giant';
-  const bbKey = type === 'walker' ? 'zombie_walker' : (type === 'runner' || type === 'sprinter') ? 'zombie_feral' : null;
+  const bbKey = type === 'walker' ? 'zombie_walker' : (type === 'runner' || type === 'sprinter') ? 'zombie_feral' : brute ? 'zombie_brute' : null;
   const bbRig = allowBB && bbKey && bbModels[bbKey]?.parts ? bbModels[bbKey] : null;
-  const rig = bbRig ? null : brute ? models.zombie_brute : bbKey ? models[bbKey] : null;
+  const rig = bbRig ? null : bbKey ? models[bbKey] : null;
   const skin = mat(type === 'decayed' ? 0x869058 : type === 'twisted' ? 0x454540 : brute ? 0x8c8a7a : giant ? pick([0x9a9a8c, 0x8a8c80, 0xa49e90]) : civil ? pick(PALE) : desert ? pick(DSKIN) : pick(SKIN));
   const shirt = mat(type === 'decayed' ? 0x514138 : brute ? 0x3a3530 : desert ? pick(DCLOTH) : pick(SHIRT)), pants = mat(brute ? 0x2a2620 : desert ? pick(DCLOTH) : pick(PANTS));
   const root = new THREE.Group();

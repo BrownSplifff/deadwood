@@ -4,10 +4,10 @@ import { mergeGeos } from './util.js';
 export const models = {};
 export const bbModels = {};
 export const modelNames = [
-  'zombie_brute', 'dead_tree', 'twisted_tree', 'pine',
+  'dead_tree', 'twisted_tree', 'pine',
   'thorn_bush', 'fern', 'fungal_cluster', 'dry_grass', 'forest_ground', 'desert_ground', 'wasteland_ground',
 ];
-export const bbModelNames = ['ember_blade', 'glock', 'rifle', 'sniper', 'dog', 'horse', 'survivor', 'camel', 'cultist', 'worm', 'pharaoh', 'sentinel', 'waystone', 'ammo_box', 'medkit', 'battery', 'machete', 'canned', 'water', 'grain', 'zombie_walker', 'zombie_feral'];
+export const bbModelNames = ['ember_blade', 'glock', 'rifle', 'sniper', 'dog', 'horse', 'survivor', 'camel', 'cultist', 'worm', 'pharaoh', 'sentinel', 'waystone', 'ammo_box', 'medkit', 'battery', 'machete', 'canned', 'water', 'grain', 'zombie_walker', 'zombie_feral', 'zombie_brute'];
 export const bbModelOpts = {
   ember_blade: { preserveGroups: true, pixelArt: true },
   glock: { preserveGroups: true, pixelArt: true },
@@ -31,6 +31,7 @@ export const bbModelOpts = {
   grain: { preserveGroups: false, pixelArt: true },
   zombie_walker: { preserveGroups: true, pixelArt: true },
   zombie_feral: { preserveGroups: true, pixelArt: true },
+  zombie_brute: { preserveGroups: true, pixelArt: true },
 };
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
