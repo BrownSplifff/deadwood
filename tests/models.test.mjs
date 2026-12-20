@@ -566,6 +566,10 @@ for (const [name, maxBytes, maxTris, minH, maxH] of [
   ['pine', 46080, 420, 10.5, 11.5],
   ['dead_tree', 40960, 380, 7.0, 8.2],
   ['twisted_tree', 46080, 450, 7.0, 8.2],
+  ['thorn_bush', 25600, 220, 0.7, 1.1],
+  ['fern', 22528, 160, 0.45, 0.9],
+  ['fungal_cluster', 25600, 220, 0.3, 0.65],
+  ['dry_grass', 16384, 96, 0.45, 0.85],
 ]) {
   test(`${name}.glb decodes as single-mesh instancing-safe foliage within forest budget`, async () => {
     const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));

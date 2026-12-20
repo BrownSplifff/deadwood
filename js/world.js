@@ -794,14 +794,19 @@ export function createWorld(scene) {
     return hit;
   };
   const pineMesh = firstBBMesh('pine'), deadMesh = firstBBMesh('dead_tree'), twistedMesh = firstBBMesh('twisted_tree');
+  const thornMesh = firstBBMesh('thorn_bush'), fernMesh = firstBBMesh('fern'), fungalMesh = firstBBMesh('fungal_cluster'), grassMesh = firstBBMesh('dry_grass');
   const pineMat = pineMesh?.material ?? null;
   const deadMat = deadMesh?.material ?? null;
   const twistedMat = twistedMesh?.material ?? null;
+  const thornMat = thornMesh?.material ?? null;
+  const fernMat = fernMesh?.material ?? null;
+  const fungalMat = fungalMesh?.material ?? null;
+  const grassMat = grassMesh?.material ?? null;
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
     groundMat.specular.setScalar(0.018 + wet * 0.065);
     vcMat.color.setScalar(1 - wet * 0.17);
-    for (const m of [pineMat, deadMat, twistedMat]) if (m) m.color.setScalar(1 - wet * 0.17);
+    for (const m of [pineMat, deadMat, twistedMat, thornMat, fernMat, fungalMat, grassMat]) if (m) m.color.setScalar(1 - wet * 0.17);
   };
   const treeGeo = pineMesh?.geometry ?? models.pine ?? (() => {
     const parts = [{ geo: new THREE.CylinderGeometry(0.17, 0.32, 3.2, 6).translate(0, 1.6, 0), color: 0x3a281a }];
@@ -869,7 +874,7 @@ export function createWorld(scene) {
     { geo: new THREE.IcosahedronGeometry(0.5, 0).translate(0.55, 0.38, 0.2), color: 0x234a24 },
     { geo: new THREE.IcosahedronGeometry(0.45, 0).translate(-0.45, 0.35, -0.25), color: 0x16301a },
   ]);
-  const fernGeo = models.fern ?? mergeGeos(Array.from({ length: 7 }, (_, i) => {
+  const fernGeo = fernMesh?.geometry ?? models.fern ?? mergeGeos(Array.from({ length: 7 }, (_, i) => {
     const a = i * 2.39996;
     return { geo: new THREE.PlaneGeometry(0.7, 1.8, 1, 3).rotateX(-0.56).translate(0, 0.55, 0.63).rotateY(a),
       color: i % 2 ? 0x375b31 : 0x25452c };
@@ -1503,11 +1508,13 @@ export function createWorld(scene) {
     const twisted = t => twistedGeo && hash2(t.x, t.z, 574) < 0.45;
     makeLod(D.deadTrees.filter(t => !twisted(t)), deadTreeGeo, deadTreeLowGeo, -0.15, deadMat || vcMat);
     makeLod(D.deadTrees.filter(twisted), twistedGeo, deadTreeLowGeo, -0.15, twistedMat || vcMat);
-    if (models.thorn_bush) {
+    const thornGeo = thornMesh?.geometry ?? models.thorn_bush;
+    if (thornGeo) {
       makeLod(D.bushes.map(b => ({ ...b, ry: b.a, radius: b.s * 1.1, height: b.s * 0.85, tint: b.t })),
-        models.thorn_bush, bushGeo, -0.05);
+        thornGeo, bushGeo, -0.05, thornMat || vcMat);
     } else add(inst(bushGeo, vcMat, D.bushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s * 1.1, b.s * 0.85, b.s * 1.1); m4.compose(p4, q4, s4); c4.setScalar(b.t); b.__c = 1; return true; }));
-    if (models.dry_grass) add(inst(models.dry_grass, vcMat, D.dryBushes, b => {
+    const grassGeo = grassMesh?.geometry ?? models.dry_grass;
+    if (grassGeo) add(inst(grassGeo, grassMat || vcMat, D.dryBushes, b => {
       const x = b.x + 0.55;
       p4.set(x, hgt(x, b.z), b.z); q4.setFromAxisAngle(UP, b.a); s4.setScalar(b.s);
       m4.compose(p4, q4, s4); return true;
@@ -1524,14 +1531,15 @@ export function createWorld(scene) {
       q4.setFromAxisAngle(UP, r.e[1]); s4.set(r.sx * 0.63, r.sy * 0.28, r.sz * 0.62);
       m4.compose(p4, q4, s4); return true;
     }, false));
-    if (models.fungal_cluster) add(inst(models.fungal_cluster, vcMat,
+    const fungalGeo = fungalMesh?.geometry ?? models.fungal_cluster;
+    if (fungalGeo) add(inst(fungalGeo, fungalMat || vcMat,
       D.trees.filter(t => t.q < frac && !t.radius && hash2(t.x,t.z,792) < 0.08), t => {
         const x = t.x + 0.65 * t.s;
         p4.set(x, hgt(x, t.z), t.z); q4.setFromAxisAngle(UP, t.ry); s4.setScalar(t.s);
         m4.compose(p4, q4, s4); return true;
       }, false));
     const ferns = D.bushes.filter((b) => hash2(b.x, b.z, 423) < (deepForest(b.x, b.z) > 0.5 ? 0.38 : 0.14));
-    add(inst(fernGeo, vcMat, ferns, (b) => {
+    add(inst(fernGeo, fernMat || vcMat, ferns, (b) => {
       p4.set(b.x + 0.45, hgt(b.x + 0.45, b.z), b.z);
       q4.setFromAxisAngle(UP, b.a); s4.setScalar(b.s * 0.78); m4.compose(p4, q4, s4); return true;
     }, false));
