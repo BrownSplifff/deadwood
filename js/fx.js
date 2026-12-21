@@ -16,6 +16,13 @@ export class Particles {
     this.mesh = new THREE.Points(g, new THREE.PointsMaterial({
       size: 0.11, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true,
     }));
+    this.mesh.material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec2 fleck=gl_PointCoord-.5;
+        fleck.x += fleck.y*.55;
+        diffuseColor.a *= 1.-smoothstep(.26,.48,length(fleck*vec2(1.6,1.)));
+        #include <opaque_fragment>`);
+    };
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
     this.next = 0;

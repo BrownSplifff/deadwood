@@ -151,7 +151,7 @@ export class Encounters {
         });
       }
     }
-    for (const actor of this.sim.mummy.actors) for (const p of actor.projs) projectile(p, 'strip');
+    for (const actor of this.sim.mummy.actors) for (const p of actor.projs) projectile(p, p.magic ? 'orb' : 'strip');
     for (const p of this.sim.mummy.m?.slams ?? []) projectile(p, 'ring');
   }
 }

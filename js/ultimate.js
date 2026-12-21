@@ -12,6 +12,7 @@ export function castUltimate(body, inv, zombies, kind, npcSystems = [], onCultis
   const radius = pull ? 32 : 13;
   const duration = pull ? 4.2 : 0.5;
   const cast = { x, y, z, radius, duration, pull };
+  if (pull && body.solo) cast.consume = true;
   capture(cast, zombies, npcSystems, onCultistKill, duration);
   if (pull) {
     zombies.singularities ??= [];
@@ -41,7 +42,7 @@ function capture(cast, zombies, npcSystems, onCultistKill, duration) {
     if (Math.hypot(d, height - y) > radius || e.force) return false;
     const travel = pull ? -Math.max(0, d - 0.12) : e.heavy ? 5 : 11;
     e.force = { dx: d ? travel * dx / d : travel, dz: d ? travel * dz / d : 0,
-      duration, elapsed: 0, pull, damage: pull ? 1250 : 120 };
+      duration, elapsed: 0, pull, consume: cast.consume, damage: pull ? Math.max(1250, cast.consume ? e.hp || 0 : 0) : 120 };
     return true;
   }
   for (const e of zombies.list) {
@@ -62,9 +63,14 @@ function capture(cast, zombies, npcSystems, onCultistKill, duration) {
 }
 
 export function advanceForce(zombies, e, dt) {
+  const force = e.force;
   const damage = moveForce(zombies.world, e, dt, e.giant ? 0.8 : e.brute ? 0.6 : 0.38);
   e.parts.root.position.set(e.x, e.y, e.z);
-  if (damage) zombies.damage(e, damage);
+  if (damage) {
+    zombies.damage(e, damage);
+    if (force.consume && e.dead) e.removeAfter = 0;
+    else if (force.scale) e.parts.root.scale.copy(force.scale);
+  }
 }
 
 export function moveForce(world, e, dt, radius) {
@@ -82,9 +88,16 @@ export function moveForce(world, e, dt, radius) {
   for (let i = 0; i < n; i++) {
     e.x += dx / n;
     e.z += dz / n;
-    world.resolve(e, radius);
+    if (!f.consume) world.resolve(e, radius);
   }
   e.y = world.hgt(e.x, e.z);
+  const root = e.parts?.root ?? e.P?.root;
+  if (f.consume && root) {
+    f.scale ??= root.scale.clone();
+    const squeeze = THREE.MathUtils.smoothstep(to,.46,1);
+    root.scale.copy(f.scale).multiplyScalar(1-squeeze);
+    e.y += 2.2*squeeze;
+  }
   if (f.elapsed === f.duration) {
     e.force = null;
     return f.damage;
@@ -118,8 +131,11 @@ export function ultimateEffects(scene, audio) {
     `,
     fragmentShader: `
       varying float alpha;
+      uniform float phase;
       void main() {
-        gl_FragColor = vec4(.5,.7,1.,alpha*(1.-smoothstep(.08,.5,length(gl_PointCoord-.5))));
+        vec2 uv=gl_PointCoord-.5;
+        float shard=abs(uv.x+.47*uv.y)*1.52+abs(uv.y);
+        gl_FragColor=vec4(mix(vec3(.37,.68,1.),vec3(1.,.83,.52),phase),alpha*(1.-smoothstep(.12,.54,shard)));
       }
     `,
   });

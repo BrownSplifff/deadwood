@@ -112,7 +112,7 @@ export class Campaign {
     this.inventory.eye = mummy.defeated;
     this.inventory.slots = s.slots.map((slot) => slot && { ...slot }); this.inventory.changed();
     this.weapon.cur = this.weapon.next = s.weapon;
-    this.weapon.guns.forEach((g, i) => { Object.assign(g, s.ammo[i]); g.group.visible = i === s.weapon; });
+    this.weapon.guns.forEach((g, i) => { Object.assign(g, s.ammo[i] ?? {mag:g.def.mag,reserve:g.def.reserve}); g.group.visible = i === s.weapon; });
     this.animals.restore(s.animals);
     for (const p of s.blood) world.addBlood(p.x, p.z, p.angle, p.s);
     for (const p of s.supplies) this.addSupply(p.type, p.x, p.z, p.base - 0.13, pick(p, ['count', 'fixed', 'persist']));

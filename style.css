@@ -24,12 +24,12 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #lowhp { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 160px 40px rgba(110,0,0,.8); }
 #stats { position: absolute; top: 18px; left: 22px; font-size: 13px; letter-spacing: .12em; text-shadow: 0 1px 4px #000; }
 #stats .row { display: flex; gap: 12px; align-items: baseline; margin-bottom: 3px; }
-#stats .lbl { width: 70px; color: #8a96ac; font-size: 11px; }
-#stats b { font-size: 18px; color: #e8edf7; font-weight: 600; }
+#stats .lbl { width: 78px; color: #edeafa; font-size: 12px; }
+#stats b { font-size: 20px; color: #f9f7ff; font-weight: 500; }
 #banner { position: absolute; top: 18%; width: 100%; text-align: center; font-family: Georgia, "Times New Roman", serif;
   font-size: 54px; letter-spacing: .3em; color: #c9d2e6; text-shadow: 0 0 24px rgba(160,0,0,.7), 0 2px 6px #000; opacity: 0; transition: opacity .6s; }
 #banner small { display: block; font-size: 16px; letter-spacing: .25em; margin-top: 8px; color: #93a0ba; }
-#prepbar { position: absolute; top: 18px; width: 100%; text-align: center; font-size: 14px; letter-spacing: .25em; color: #b4bfd6; text-shadow: 0 1px 4px #000; }
+#prepbar { position: absolute; top: 18px; width: 100%; text-align: center; font-size: 14px; letter-spacing: .25em; color: #f7f4ff; text-shadow: 0 1px 4px #000; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity .12s; }
 #crosshair i { position: absolute; background: rgba(235,240,250,.85); box-shadow: 0 0 2px #000; }
 #crosshair i:nth-child(1) { width: 2px; height: 6px; left: -1px; top: -12px; }
@@ -45,15 +45,15 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #prompt { position: absolute; left: 0; width: 100%; top: 62%; text-align: center; font-size: 17px; letter-spacing: .12em; color: #e5eaf5; text-shadow: 0 1px 6px #000; opacity: 0; transition: opacity .15s; }
 #prompt.show { opacity: 1; }
 #prompt kbd { display: inline-block; padding: 1px 9px; margin-right: 6px; border: 1px solid #8a96ac; border-radius: 4px; background: rgba(0,0,0,.5); font-family: inherit; }
-#bars { position: absolute; left: 22px; bottom: 22px; width: 280px; }
+#bars { position: absolute; left: 22px; bottom: 22px; width: min(318px, 40vw); text-shadow: 0 1px 4px #090416, 0 0 9px #090416; }
 .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.blbl { width: 62px; font-size: 10px; letter-spacing: .14em; color: #8a96ac; }
+.blbl { width: 70px; font-size: 11px; letter-spacing: .14em; color: #ded6df; }
 .track { flex: 1; height: 9px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.14); border-radius: 2px; overflow: hidden; }
 .fill { height: 100%; width: 100%; transition: width .12s; }
 .fill.hp { background: linear-gradient(#c33, #811); }
 .fill.st { background: linear-gradient(#cdb44a, #8a7a22); }
 .bar b { width: 30px; font-size: 14px; text-align: right; }
-#flashind { font-size: 11px; letter-spacing: .12em; color: #8a96ac; margin-top: 4px; }
+#flashind { font-size: 11px; letter-spacing: .12em; color: #e0d9e3; margin-top: 4px; }
 #ultimate { font-size: 11px; letter-spacing: .1em; color: #a6afbf; margin-bottom: 6px; }
 #hand-trace {
   position: absolute; right: 30px; bottom: 172px;
@@ -71,7 +71,7 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #flashind b { color: #e8d48a; }
 #ammo { position: absolute; right: 30px; bottom: 22px; text-align: right; text-shadow: 0 1px 6px #000; }
 #ammo b { font-size: 46px; font-weight: 600; color: #f0f3fa; }
-#ammo span { font-size: 22px; color: #8a96ac; }
+#ammo span { font-size: 22px; color: #e3dce8; }
 #ammo.low b { color: #e5503a; }
 #a-hint { font-size: 12px; letter-spacing: .2em; color: #e5503a; height: 16px; opacity: 0; }
 #a-hint.show { opacity: 1; animation: blink .8s infinite; }
@@ -82,6 +82,41 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 @keyframes blink { 50% { opacity: .25; } }
 
 /* ---------- screens ---------- */
+#menu #btn-theme { margin-top: 14px; padding: 7px 14px; font-size: 11px; }
+#end-credits {
+  position: fixed; inset: 0; z-index: 5; pointer-events: none;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center; color: #ecbd79; text-shadow: 0 2px 8px #060300;
+  background: radial-gradient(ellipse, #1c1109a8, #060509f7 85%);
+  animation: credits-fade 16s both;
+}
+#end-credits svg { width: min(235px, 34vw, 32vh); margin-bottom: 3vh; filter: drop-shadow(0 0 9px #f0903670); }
+#end-credits .victory, #end-credits small, .credit-roll p {
+  font-size: clamp(10px, 1.7vh, 14px); letter-spacing: .28em; text-transform: uppercase;
+}
+#end-credits h2 {
+  margin: 1vh 0; padding-left: .18em; letter-spacing: .18em; text-transform: uppercase;
+  font-size: min(9.5vw, 12vh, 124px); color: #ffefcf; text-shadow: 0 0 38px #ec882b66;
+}
+#end-credits .reward { font: italic clamp(14px, 2.5vh, 24px) Georgia, serif; color: #ebd7b8; }
+.credit-roll { display: grid; place-items: center; margin-top: 6vh; height: 10vh; }
+.credit-roll p { grid-area: 1 / 1; animation: credits-line 5s 2s both; }
+.credit-roll p:nth-child(2) { animation-delay: 7s; }
+.credit-roll p:last-child { animation-delay: 12s; animation-duration: 4s; }
+.credit-roll strong { display: block; margin-top: 1.3vh; color: #fff4e1; font: clamp(16px, 3vh, 28px) Georgia, serif; text-transform: none; letter-spacing: .035em; }
+#end-credits small { position: absolute; bottom: 6vh; color: #c7baa8; letter-spacing: .15em; }
+#end-credits.compact { inset: auto 0 17%; padding: 10px; background: linear-gradient(90deg, transparent, #0c0705cc, transparent); }
+#end-credits.compact :is(svg, h2, small) { display: none; }
+#end-credits.compact .credit-roll { margin-top: 4px; height: 22px; }
+#end-credits.compact .reward { font-size: 14px; margin-top: 4px; }
+#end-credits.compact .credit-roll p { font-size: 10px; letter-spacing: .12em; }
+#end-credits.compact strong { display: inline; font-size: 14px; }
+@keyframes credits-fade { 0%, 100% { opacity: 0; } 9%, 95% { opacity: 1; } }
+@keyframes credits-line {
+  0% { opacity: 0; transform: translateY(8px); }
+  15%, 85% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
 #screens { position: fixed; inset: 0; pointer-events: none; }
 .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto;
   background: radial-gradient(ellipse at center, rgba(3,6,12,.35) 0%, rgba(2,4,9,.88) 100%); }
@@ -151,7 +186,7 @@ button.big { font-size: 19px; padding: 15px 22px; border-color: rgba(200,60,60,.
 #stats { top: 18px; }
 #minimap { position: absolute; top: 16px; right: 18px; width: 190px; height: 190px; border-radius: 50%; opacity: .92; }
 #minimap.big { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%); border-radius: 4px; opacity: .96; box-shadow: 0 0 40px #000; }
-#maphint { position: absolute; top: 212px; right: 18px; width: 190px; text-align: center; font-size: 10px; letter-spacing: .2em; color: #7f8aa0; }
+#maphint { --diameter: clamp(190px, min(14.5vw, 26vh), 244px); position: absolute; top: calc(22px + var(--diameter)); right: 18px; width: var(--diameter); text-align: center; font-size: 10px; letter-spacing: .2em; color: #eeeaf4; text-shadow: 0 1px 5px #080619; }
 .fill.bt { background: linear-gradient(#5ad8ff, #2a7aa0); }
 .fill.bt.low { background: linear-gradient(#e5803a, #a0441a); animation: blink .6s infinite; }
 #slots { font-size: 11px; letter-spacing: .14em; color: #66708a; margin-bottom: 4px; }
@@ -258,3 +293,18 @@ button.big { font-size: 19px; padding: 15px 22px; border-color: rgba(200,60,60,.
 
 #curse { position:absolute; top:23%; left:50%; transform:translateX(-50%); padding:8px 14px; font:700 14px system-ui; color:#ceff95; background:#24152feb; border:1px solid #aaeb70; text-align:center; }
 body:has(#curse:not([hidden])) #game { filter:hue-rotate(62deg) saturate(1.65) contrast(1.15) !important; }
+
+@media (min-width: 1400px) and (min-height: 780px) {
+  #stats, #bars { left: 1.8vw; }
+  #stats .lbl { width: 94px; font-size: 14px; }
+  #stats b { font-size: 23px; font-weight: 450; }
+  #prepbar { font-size: 17px; }
+  #bars { width: 360px; }
+  #bars .bar { margin-bottom: 10px; }
+  #bars .blbl { font-size: 12px; width: 80px; }
+  #bars .bar b { font-size: 16px; }
+  #hand-status, #flashind, #ultimate, #maphint, #ammo #slots span { font-size: 13px; }
+  #ammo:not(.melee) b { font-size: 54px; font-weight: 480; }
+  #ammo > span { font-size: 26px; }
+  #wname { font-size: 14px; }
+}

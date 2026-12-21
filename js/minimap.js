@@ -1,3 +1,4 @@
+import { pigment } from './paint.js';
 import { HALF, SIZE, CH, NCH, CABIN, CAMP, darkness } from './world.js';
 
 const TILE = 32;                 // pixels per chunk in the map texture (3 m / pixel)
@@ -113,7 +114,7 @@ export class Minimap {
 
   draw(p, yaw, zombies, supplies) {
     const cv = this.cv, ctx = this.ctx, dp = devicePixelRatio;
-    const size = this.big ? Math.min(innerWidth, innerHeight) * 0.78 : 190;
+    const size = this.big ? Math.min(innerWidth, innerHeight) * 0.78 : Math.round(Math.min(244, Math.max(190, innerWidth * .145), Math.max(190, innerHeight * .26)));
     const px = Math.round(size * dp);
     if (cv.width !== px) { cv.width = cv.height = px; cv.style.width = cv.style.height = size + 'px'; }
     const W = cv.width, P = this.P;
@@ -157,6 +158,23 @@ export class Minimap {
     ctx.translate(-P(p.x), -P(p.z));
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.bg, 0, 0);
+    const paper = pigment.value?.image;
+    if (paper) {
+      if (this.paperSource !== paper) {
+        this.paperSource = paper;
+        this.paper = document.createElement('canvas');
+        this.paper.width = this.paper.height = 512;
+        this.paper.getContext('2d').drawImage(paper,0,0,512,512);
+      }
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = .85;
+      const tile = 60;
+      const x0 = Math.floor(P(p.x)/tile)*tile, z0 = Math.floor(P(p.z)/tile)*tile;
+      for (let x=x0-tile; x<=x0+tile; x+=tile)
+        for (let z=z0-tile; z<=z0+tile; z+=tile) ctx.drawImage(this.paper,x,z,tile,tile);
+      ctx.restore();
+    }
     const dot = (x, z, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(P(x), P(z), r / scale, 0, 7); ctx.fill(); };
     for (const u of supplies) if (Math.hypot(u.x - p.x, u.z - p.z) < 35) dot(u.x, u.z, 2.6 * dp, u.type === 'med' ? '#ff5a5a' : u.type === 'battery' ? '#5ad8ff' : '#e6d35a');
     for (const z of zombies) {

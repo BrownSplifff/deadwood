@@ -1,3 +1,4 @@
+import { pigment, objectBrush } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 
 // Model space: nose toward -Z, wing joints along X. All parts share one
@@ -150,7 +151,7 @@ function dragonGeometry() {
 function skin(tint, weight, phase) {
   return new THREE.ShaderMaterial({
     vertexColors:true, side:THREE.DoubleSide, transparent:true, forceSinglePass:true,
-    uniforms:{ flight:{value:0}, phase:{value:phase}, skyTint:{value:tint}, weight },
+    uniforms:{ pigment, flight:{value:0}, phase:{value:phase}, skyTint:{value:tint}, weight },
     vertexShader:`
       uniform float flight, phase;
       attribute vec2 traits;
@@ -188,7 +189,7 @@ function skin(tint, weight, phase) {
         detail = traits;
         gl_Position = projectionMatrix*mv;
       }`,
-    fragmentShader:`
+    fragmentShader: objectBrush + `
       uniform float phase;
       uniform vec3 skyTint;
       uniform float weight;
@@ -200,7 +201,7 @@ function skin(tint, weight, phase) {
         float rim = pow(1.-clamp(dot(n,viewDir),0.,1.),3.);
         vec3 light = mat3(viewMatrix)*normalize(vec3(-.45,.75,.55));
         float diffuse = max(dot(n,light),0.);
-        vec3 lit = shade*(vec3(.25,.24,.45) + vec3(1.3,.81,.51)*diffuse);
+        vec3 lit = oilFinish(shade,local*.42)*(vec3(.25,.24,.45) + vec3(1.3,.81,.51)*diffuse);
         lit += rim*vec3(.15,.087,.23);
         if (detail.x>.5 && detail.y>.0) {
           vec2 fan = vec2(abs(local.x)-7.9,local.z+3.24);

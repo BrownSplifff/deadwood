@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { CH, HALF, NCH, VILLAGES, CAMP } from './world.js';
 import { bakeGroup, hash2, lerp, clamp } from './util.js';
@@ -9,7 +10,7 @@ const colors = { rust: 0x543023, wood: 0x30231b, gravel: 0x48473d, green: 0x343d
   red: 0x57312d, roof: 0x282e2c, inside: 0x393027, seat: 0x503331, moss: 0x3c4d28, blood: 0x351512,
   glass: 0x374951, cloth: 0x44342e, bone: 0x8e8162 };
 const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
-  new THREE.MeshLambertMaterial({ color, flatShading: true })]));
+  new WornMaterial({ color, flatShading: true })]));
 materials.glass.transparent = true; materials.glass.opacity = 0.33; materials.glass.depthWrite = false;
 const doors = [-6, 6];
 const chute = 1.42;

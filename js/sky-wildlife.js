@@ -1,3 +1,4 @@
+import { PaintedStandard } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { desertWeight } from './biomes.js';
 import { raySphereT } from './util.js';
@@ -30,8 +31,8 @@ export function hitFlight(o,d,max,time,world,deaths) {
 
 function model(desert) {
   const root=new THREE.Group(), wings=[];
-  const hide=new THREE.MeshStandardMaterial({color:desert?0x544035:0x60535a,side:THREE.DoubleSide,roughness:.94});
-  const bone=new THREE.MeshStandardMaterial({color:0xae9679,roughness:.9});
+  const hide=new PaintedStandard({color:desert?0x544035:0x60535a,side:THREE.DoubleSide,roughness:.94});
+  const bone=new PaintedStandard({color:0xae9679,roughness:.9});
   function part(x,y,z,sx,sy,sz,mat=hide) {
     const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,7),mat);
     m.position.set(x,y,z);m.scale.set(sx,sy,sz);root.add(m);

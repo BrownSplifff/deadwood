@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { hash2, clamp, rayCapsuleT } from './util.js';
 import { buildCamel } from './npcs.js';
@@ -16,7 +17,7 @@ export function stats(a) {
 }
 
 const shape = new THREE.SphereGeometry(1, 9, 6);
-const dark = new THREE.MeshLambertMaterial({ color: 0x231913 });
+const dark = new WornMaterial({ color: 0x231913 });
 const eye = new THREE.MeshBasicMaterial({ color: 0xb4ee83 });
 const infection = new THREE.Color(0x334132);
 const colors = [0x5b3b28, 0x392921, 0x9a6743, 0x94887e];
@@ -29,7 +30,7 @@ function part(parent, mat, x, y, z, sx, sy, sz) {
 function horse(color) {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); body.position.y = 1.24;
-  const coat = new THREE.MeshLambertMaterial({ color, flatShading: true });
+  const coat = new WornMaterial({ color, flatShading: true });
   part(body, coat, 0, 0, 0, 0.39, 0.46, 1.03).castShadow = true;
   const neck = new THREE.Group(); neck.position.set(0, 0.2, 0.63); body.add(neck);
   part(neck, coat, 0, 0.31, 0.12, 0.23, 0.65, 0.32).rotation.x = 0.43;

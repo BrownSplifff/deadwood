@@ -549,6 +549,9 @@ export class Simulation {
     if (!players.length) return;
     this.time += dt;
     this.sky = climate(this.time, this.options.seed);
+    const party = this.mummy.party = players.filter(p => !p.down).map(p => p.body);
+    // Preserve one clear-headed teammate when party membership changes.
+    if (party.length > 1 && party.every(b => b.poison > 0)) party.at(-1).poison = 0;
     for (const p of players) this.move(p, dt, players);
     const alive = players.filter((p) => !p.down);
     if (alive.length) this.enemies(dt, alive);

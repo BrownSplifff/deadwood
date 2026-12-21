@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, rand } from './util.js';
 
@@ -5,8 +6,8 @@ import { clamp, rand } from './util.js';
 export class Fauna {
   constructor(scene, world, audio) {
     this.scene = scene; this.world = world; this.audio = audio;
-    const crowMat = new THREE.MeshLambertMaterial({ color: 0x0c0c10, flatShading: true, side: THREE.DoubleSide });
-    const batMat = new THREE.MeshLambertMaterial({ color: 0x1a1410, flatShading: true, side: THREE.DoubleSide });
+    const crowMat = new WornMaterial({ color: 0x0c0c10, flatShading: true, side: THREE.DoubleSide });
+    const batMat = new WornMaterial({ color: 0x1a1410, flatShading: true, side: THREE.DoubleSide });
     const wingGeo = (len, w, jag) => {
       const pts = jag
         ? [0, 0, 0.06, len, 0, 0.02, len * 0.7, 0, -w * 0.4, len * 0.45, 0, -w * 0.2, len * 0.25, 0, -w, 0, 0, -0.06]
@@ -44,7 +45,7 @@ export class Fauna {
       g.visible = false; scene.add(g); this.bats.push(g);
     }
     // owls
-    const owlMat = new THREE.MeshLambertMaterial({ color: 0x4a3a2a, flatShading: true });
+    const owlMat = new WornMaterial({ color: 0x4a3a2a, flatShading: true });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffc23a, fog: false });
     this.owlParts = {
       body: new THREE.CylinderGeometry(0.12, 0.17, 0.38, 7), head: new THREE.BoxGeometry(0.22, 0.18, 0.18), ear: new THREE.ConeGeometry(0.03, 0.08, 4),
@@ -63,7 +64,7 @@ export class Fauna {
       const e = new THREE.Mesh(P.eye, P.eyeMat); e.position.set(s * 0.05, 0.02, 0.09); head.add(e);
       const ear = new THREE.Mesh(P.ear, P.owlMat); ear.position.set(s * 0.08, 0.12, 0); head.add(ear);
     }
-    const bk = new THREE.Mesh(P.beak, new THREE.MeshLambertMaterial({ color: 0x2a2418 })); bk.rotation.x = Math.PI; bk.position.set(0, -0.03, 0.1); head.add(bk);
+    const bk = new THREE.Mesh(P.beak, new WornMaterial({ color: 0x2a2418 })); bk.rotation.x = Math.PI; bk.position.set(0, -0.03, 0.1); head.add(bk);
     const wl = new THREE.Group(), wr = new THREE.Group();
     wl.add(new THREE.Mesh(P.wing, P.owlMat)); const m2 = new THREE.Mesh(P.wing, P.owlMat); m2.scale.x = -1; wr.add(m2);
     wl.position.set(0.1, 0.25, 0); wr.position.set(-0.1, 0.25, 0); wl.visible = wr.visible = false; g.add(wl, wr);

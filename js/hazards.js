@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, rayCapsuleT, raySphereT } from './util.js';
 import { buildModel } from './zombies.js';
@@ -23,7 +24,7 @@ export class HangingDead {
     const sh = world.shared;
     this.treeGeo = sh.deadTreeGeo; this.treeMat = sh.vcMat;
     this.ropeGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 4).translate(0, -0.5, 0);
-    this.ropeMat = new THREE.MeshLambertMaterial({ color: 0x5a4a30 });
+    this.ropeMat = new WornMaterial({ color: 0x5a4a30 });
     this.acidGeo = new THREE.SphereGeometry(0.15, 8, 6);
     this.acidMat = new THREE.MeshBasicMaterial({ color: 0x8dff3a });
     const c = document.createElement('canvas'); c.width = c.height = 64;

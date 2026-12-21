@@ -1,3 +1,5 @@
+import { createVoidField } from './void.js';
+import { paint, loadPaint, strokes, pigment, PaintedBasic, WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { cities, cityWeight, planCities, buildBlock } from './wasteland.js';
 import { models, detailTerrain } from './model-pack.js';
@@ -462,7 +464,13 @@ export function createWorld(scene) {
     W.ritual = { value: 0 };
     W.skyTime = { value: 0 };
     W.strands = skyStrands(W.skyTime, W.wasteSky, W.domeMat.color);
+    const panorama = { value: null }, wastePanorama = { value: null };
+    loadPaint('wasteland', texture => { wastePanorama.value = texture; });
+    loadPaint('sky', texture => { panorama.value = texture; });
     W.domeMat.onBeforeCompile = shader => {
+      shader.uniforms.panorama = panorama;
+      shader.uniforms.wastePanorama = wastePanorama;
+      shader.uniforms.redDirection = { value: redDir };
       shader.uniforms.skyTime = W.skyTime;
       shader.uniforms.wasteSky = W.wasteSky;
       shader.uniforms.cultSky = W.cultSky;
@@ -478,7 +486,8 @@ export function createWorld(scene) {
         uniform float cultSky;
         uniform float ritual;
         uniform float skyTime;
-        uniform sampler2D skyNoise;
+        uniform sampler2D skyNoise, panorama, wastePanorama;
+        uniform vec3 redDirection;
         float cloud(vec2 p) {
           return texture2D(skyNoise,p).r*.52 + texture2D(skyNoise,p*2.1).r*.27
             + texture2D(skyNoise,p*4.3).r*.14 + texture2D(skyNoise,p*8.7).r*.07;
@@ -516,15 +525,43 @@ export function createWorld(scene) {
         }
       ` + shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
-        if (wasteSky > 0.0) {
-          vec3 dir = normalize(skyRay);
-          vec3 violet = vViolet * (.13+.87*smoothstep(.0,.23,dir.y));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse*(violet+curtains(dir)), wasteSky);
+        vec3 sight = normalize(skyRay);
+        float altitude = asin(clamp(sight.y,-1.,1.));
+        float azimuth = atan(sight.x,sight.z);
+        // Advect only the clouds. The moon, stars and horizon stay anchored.
+        float height = smoothstep(.0,.52,altitude);
+        float drift = skyTime*.0036;
+        float shear = sin(altitude*8.-skyTime*.12)*.009*height;
+        float u = azimuth*.31830989 + .27 + drift + shear;
+        // Fold before sampling so the atan wrap doesn't blur a vertical stripe.
+        u = 1.-abs(mod(u,2.)-1.);
+        float rise = height*.009*sin(azimuth*5.+skyTime*.18+altitude*6.);
+        vec2 wind = vec2(-.0021,.00085)*skyTime;
+        if (wasteSky < 1.) {
+          vec3 oil = texture2D(panorama,vec2(u,(altitude+rise)*1.31+.018)).rgb;
+          float clouds = cloud(sight.xz*.053/(.31+abs(sight.y))+wind);
+          float halo = length(sight-redDirection);
+          float horizon = 1.-smoothstep(-.03,.21,altitude);
+          vec3 sunset = vec3(.34,.016,.009)*exp(-halo*7.2);
+          sunset += vec3(.088,.055,.052)*horizon*(.23+clouds);
+          sunset += vec3(.14,.014,.004)*smoothstep(.54,.74,clouds)*exp(-halo*4.);
+          float wisp = cloud(sight.xz*.038/(.33+abs(sight.y)) + vec2(.33,.73)+wind*1.65);
+          float plume = smoothstep(.55,.72,wisp)*smoothstep(.06,.29,altitude)*(1.-smoothstep(.47,.75,altitude));
+          sunset += plume*vec3(.021,.013,.025) + plume*vec3(.19,.02,.01)*exp(-halo*4.);
+          diffuseColor.rgb += diffuse*(oil*oil*.65+sunset)*(1.-smoothstep(.74,1.46,altitude));
+        }
+        if (wasteSky > 0.) {
+          vec3 oil = texture2D(wastePanorama,vec2(u,(altitude+rise)*1.12+.04)).rgb;
+          float horizon = 1.-smoothstep(-.03,.22,altitude);
+          vec3 sky = oil*oil*vec3(.55,.49,.48)+vec3(.041,.015,.054)*horizon;
+          sky += curtains(sight)*vec3(1.65,.81,.52);
+          sky = mix(sky,vec3(.018,.006,.055),smoothstep(.79,1.55,altitude));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse*sky, wasteSky);
         }
         if (cultSky > 0.0) {
           vec3 ray = normalize(skyRay);
           vec2 uv = ray.xz / (.48 + max(ray.y,0.0));
-          float smoke = cloud(uv*.04 + vec2(skyTime*.00065,0.0));
+          float smoke = cloud(uv*.04 + wind*1.2);
           smoke = smoothstep(.16,.83,smoke*.62 + cloud(uv*.013)*.38);
           float sun = distance(ray,normalize(vec3(-.33,.23,-1.0)));
           vec3 rust = mix(vec3(.095,.007,.009), vec3(.53,.077,.034),smoke);
@@ -578,29 +615,62 @@ export function createWorld(scene) {
       map: moonGlow,
       fog: false, depthWrite: false, transparent: true,
     });
+    // Mask the painted halo in linear light. The disk occludes the distant stars.
+    loadPaint('moon', texture => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      W.redMoonMat.map = texture;
+      W.redMoonMat.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+          #include <map_fragment>
+          float radius = length(vMapUv - .5);
+          float halo = smoothstep(.342,.37,radius);
+          diffuseColor.a *= mix(1.,smoothstep(.0,.083,diffuseColor.r),halo)
+                          * (1.-smoothstep(.453,.50,radius));
+          diffuseColor.rgb *= vec3(1.07,.55,.58);
+          diffuseColor.rgb += vec3(.068,.003,.005) + halo*vec3(.048,.014,.02);
+        `);
+      };
+      W.redMoonMat.needsUpdate = true;
+      moonGlow.dispose();
+    });
+    stars.renderOrder = -3;
     const redSpr = new THREE.Sprite(W.redMoonMat);
-    redSpr.scale.set(210, 210, 1); redSpr.position.copy(redDir).multiplyScalar(335);
+    redSpr.scale.set(192, 192, 1); redSpr.position.copy(redDir).multiplyScalar(335);
     redSpr.renderOrder = -1;
     W.sky = new THREE.Group(); W.sky.add(dome, stars, moonSpr, redSpr, W.strands);
     scene.add(W.sky);
   }
   const waterMat = new THREE.MeshPhongMaterial({ color: 0x0a1820, specular: 0x6a7a90, shininess: 90 });
+  const riverTime = { value: 0 };
   const toxicMat = new THREE.MeshPhongMaterial({
-    color: 0x478522, emissive: 0x22500b, specular: 0xb4ef75, shininess: 65,
+    color: 0x0b1012, emissive: 0x070c0d, specular: 0x536661, shininess: 82,
   });
   toxicMat.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying vec2 waterXZ;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nwaterXZ = position.xz;');
-    shader.fragmentShader = 'varying vec2 waterXZ;\n' + shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>', `
+    shader.uniforms.riverTime = riverTime;
+    shader.uniforms.pigment = pigment;
+    shader.vertexShader = 'attribute vec4 riverUV; varying vec4 waterXZ;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nwaterXZ = riverUV;');
+    shader.fragmentShader = `
+      uniform float riverTime;
+      uniform sampler2D pigment;
+      varying vec4 waterXZ;
+      vec4 currentPattern(vec2 q) {
+        q.x -= riverTime * 2.2;
+        q.y += .23*sin(.83*q.x + sin(q.y)) + .11*cos(1.7*q.x + riverTime);
+        float swell = sin(2.1*q.x + 2.8*sin(q.y)) + cos(4.2*q.y + sin(q.x));
+        float film = sin(8.0*q.y + 1.6*swell) + sin(3.7*q.y - 1.2*q.x + swell);
+        float foam = smoothstep(1.62,1.98,film);
+        float sheen = pow(max(0.,.5+.5*sin(13.0*q.y + 2.4*swell + q.x)), 7.0);
+        return vec4(swell,film,foam,sheen);
+      }
+    ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
         #include <emissivemap_fragment>
-        vec2 q = waterXZ;
-        float swell = sin(1.8*q.x + 2.1*sin(q.y)) + cos(3.1*q.y + sin(q.x));
-        float film = sin(7.0*q.y + 2.5*swell + sin(q.x*5.0)) + sin(4.0*q.x - 3.0*q.y + swell);
-        float foam = smoothstep(1.38,1.97,film);
-        diffuseColor.rgb *= .45 + .17*swell + .16*film;
-        totalEmissiveRadiance *= .46 + .18*swell + .12*film;
-        totalEmissiveRadiance += vec3(.14,.32,.012)*foam;
+        float crossFlow = smoothstep(-5.,5.,abs(waterXZ.y)-abs(waterXZ.w));
+        vec4 flow = mix(currentPattern(waterXZ.xy), currentPattern(waterXZ.zw), crossFlow);
+        float stroke = texture2D(pigment,waterXZ.xy*vec2(.07,.24)+vec2(.022*riverTime,0.)).r;
+        diffuseColor.rgb *= .38+1.27*stroke;
+        totalEmissiveRadiance += vec3(.023,.034,.042)*flow.w + vec3(.037,.088,.017)*flow.z;
+        normal = normalize(normal + vec3(.09*flow.x,.08*flow.y,0.));
       `);
   };
   // Match the water mesh's four-metre cells at biome boundaries.
@@ -639,7 +709,16 @@ export function createWorld(scene) {
   const cityBlocks = planCities(seeded, addBox, villageDist, chunkIdx);
   W.cities = cities;
   W.cityBlocks = cityBlocks;
-  const alive = (c) => c.q === undefined || c.q < W.treeFrac;
+  const voids = createVoidField();
+  W.openVoid = voids.open;
+  W.resetVoids = () => {
+    if (voids.reset()) {
+      W.rebuildChunks(SPAWN.x,SPAWN.z);
+      W.updateGrass(SPAWN.x,SPAWN.z,true);
+    }
+  };
+  const alive = c => (c.q === undefined || c.q < W.treeFrac) &&
+    (!c.loose || !voids.gone(c.loose.x,c.loose.z));
   let stampN = 0;
 
   W.resolve = (p, r, y = -1e9) => {
@@ -786,11 +865,23 @@ export function createWorld(scene) {
     vertexColors: true, map: groundTex, bumpMap: groundRelief, bumpScale: 0.022,
     specular: 0x222327, shininess: 18,
   });
-  const cityMat = new THREE.MeshLambertMaterial({ flatShading: true });
-  const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  pigment.value = canvasTex(512, 512, strokes, 1);
+  pigment.value.colorSpace = THREE.NoColorSpace;
+  loadPaint('impasto', texture => {
+    pigment.value.dispose();
+    pigment.value = texture;
+  });
+  paint(groundMat, 'terrain', W.skyTime);
+  paint(waterMat, 'water', W.skyTime);
+  const dryMat = paint(new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true}), 'straw', W.skyTime);
+  const rockMat = paint(new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true}), 'stone', W.skyTime);
+  const treeMat = paint(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'tree', W.skyTime);
+  const cityMat = new WornMaterial({ flatShading: true });
+  const vcMat = new WornMaterial({ vertexColors: true, flatShading: true });
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
     groundMat.specular.setScalar(0.018 + wet * 0.065);
+    treeMat.color.setScalar(1 - wet * 0.17);
     vcMat.color.setScalar(1 - wet * 0.17);
   };
   const treeGeo = models.pine ?? (() => {
@@ -839,9 +930,15 @@ export function createWorld(scene) {
     { geo: new THREE.CylinderGeometry(0.03, 0.06, 1.2, 5).rotateZ(-0.7).translate(0.45, 7.0, 0), color: 0x2a221c },
     { geo: new THREE.CylinderGeometry(0.025, 0.05, 1.0, 5).rotateX(-0.9).translate(0.1, 3.8, -0.4), color: 0x2a221c },
   ]);
+  // Keep a legible crown when the main branch is viewed end-on.
   const deadTreeLowGeo = mergeGeos([
-    { geo: new THREE.CylinderGeometry(0.16, 0.34, 7.5, 4, 1, true).translate(0, 3.75, 0), color: 0x2e2620 },
-    { geo: new THREE.CylinderGeometry(0.06, 0.13, 2.6, 3, 1, true).rotateZ(-Math.PI / 2 + 0.12).translate(1.25, 5.05, 0), color: 0x2e2620 },
+    { geo: new THREE.CylinderGeometry(.12,.34,7.5,5,1,true).translate(0,3.75,0), color:0x48302b },
+    ...Array.from({length:8}, (_,i)=>{
+      const a = i*2.4, h = 2.25+i*.61, length = 2.9-i*.23;
+      const limb = new THREE.CylinderGeometry(.027,.129-i*.009,length,4,1,true)
+        .translate(0,length/2,0).rotateZ(-1.12+.17*Math.sin(i)).rotateY(a).translate(0,h,0);
+      return {geo:limb,color:0x473129};
+    }),
   ]);
   const lanternGeo = mergeGeos([
     { geo: new THREE.BoxGeometry(0.09, 1.95, 0.09).translate(0, 0.97, 0), color: 0x2a2018 },
@@ -852,7 +949,7 @@ export function createWorld(scene) {
   const lanternGlowMat = new THREE.SpriteMaterial({ map: radialTex([[0, 'rgba(255,230,160,1)'], [0.25, 'rgba(255,170,60,0.7)'], [1, 'rgba(255,120,20,0)']]), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
   const hangingCase = new THREE.CylinderGeometry(0.15, 0.22, 0.42, 6);
   const hangingChain = new THREE.CylinderGeometry(0.018, 0.018, 1, 4);
-  const hangingMetal = new THREE.MeshLambertMaterial({ color: 0x43332b });
+  const hangingMetal = new WornMaterial({ color: 0x43332b });
   W.lanternSprites = [];
   const bushGeo = mergeGeos([
     { geo: new THREE.IcosahedronGeometry(0.7, 0).translate(0, 0.5, 0), color: 0x1b3a1c },
@@ -872,14 +969,20 @@ export function createWorld(scene) {
   ]);
   const reedGeo = mergeGeos(Array.from({ length: 6 }, (_, i) => ({ geo: new THREE.CylinderGeometry(0.01, 0.02, 1.1 + (i % 3) * 0.3, 3).translate(Math.cos(i * 2.1) * 0.15, 0.6, Math.sin(i * 1.7) * 0.15), color: 0x3a4a24 })));
   const decalGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const bloodMat = new THREE.MeshLambertMaterial({ map: bloodTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, color: 0x9a8080 });
-  const wallMat = new THREE.MeshLambertMaterial({ map: woodTex([92, 70, 52]), color: 0x9a8c7c });
-  const adobeMat = new THREE.MeshLambertMaterial({ map: canvasTex(128, 128, (ctx, w, h) => {
+  const bloodMat = new WornMaterial({ map: bloodTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, color: 0x9a8080 });
+  const wallMat = new WornMaterial({ map: woodTex([92, 70, 52]), color: 0x9a8c7c });
+  const adobeMat = new WornMaterial({ map: canvasTex(128, 128, (ctx, w, h) => {
     ctx.fillStyle = '#a88a62'; ctx.fillRect(0, 0, w, h);
     const id = ctx.getImageData(0, 0, w, h); for (let i = 0; i < w * h; i++) { const v = (Math.random() - 0.5) * 30; id.data[i * 4] += v; id.data[i * 4 + 1] += v; id.data[i * 4 + 2] += v; } ctx.putImageData(id, 0, 0);
     ctx.strokeStyle = 'rgba(50,35,20,0.5)'; for (let k = 0; k < 6; k++) { ctx.beginPath(); let x = Math.random() * w, y = Math.random() * h; ctx.moveTo(x, y); for (let q = 0; q < 5; q++) { x += (Math.random() - 0.5) * 30; y += Math.random() * 20; ctx.lineTo(x, y); } ctx.stroke(); }
   }), color: 0xc8b090 });
-  const dryBushGeo = mergeGeos(Array.from({ length: 7 }, (_, i) => ({ geo: new THREE.CylinderGeometry(0.012, 0.03, 0.9 + (i % 3) * 0.25, 3).translate(0, 0.45, 0).rotateZ(0.5 + (i % 2) * 0.3).rotateY(i * 0.9), color: 0x6a5536 })));
+  const dryBushGeo = mergeGeos(Array.from({ length: 18 }, (_, i) => {
+    const length = .51 + .61 * hash2(i,0,95);
+    const blade = new THREE.CylinderGeometry(.002,.046,length,3,1,true)
+      .translate(0,length*.5,0).rotateZ(.31+.84*hash2(i,0,82))
+      .translate(.13,0,0).rotateY(i*2.4);
+    return {geo:blade, color:0x947044};
+  }));
   const boneGeo = mergeGeos([
     { geo: new THREE.SphereGeometry(0.12, 6, 5).scale(1, 0.85, 1.2).translate(0, 0.08, 0), color: 0xd8d0bc },
     ...Array.from({ length: 5 }, (_, i) => ({ geo: new THREE.TorusGeometry(0.16, 0.015, 3, 8, Math.PI).rotateY(Math.PI / 2).translate(0, 0.02, 0.35 + i * 0.07), color: 0xcfc6b0 })),
@@ -890,7 +993,7 @@ export function createWorld(scene) {
   const pillarGeo = mergeGeos([{ geo: new THREE.CylinderGeometry(0.9, 1, 1, 9).translate(0, 0.5, 0), color: 0xffffff }, { geo: new THREE.BoxGeometry(2.2, 0.12, 2.2).translate(0, 0.06, 0), color: 0xe8e0d0 }]);
   const ruinGeo = part(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), null, 0xffffff);
 
-  const cabinMat = new THREE.MeshLambertMaterial({ map: woodTex([110, 75, 45]), color: 0xb0a090 });
+  const cabinMat = new WornMaterial({ map: woodTex([110, 75, 45]), color: 0xb0a090 });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffb35a });
 
   // ------------------------------------------------------------ houses + villages (global skeleton content)
@@ -1028,6 +1131,12 @@ export function createWorld(scene) {
       cd.deadTrees.push({ x: tx, z: tz, s: .94, ry: 1.4, tx: -.06, tz: .08, tint: .82 });
       addCircle(cd, tx, tz, .31, 7, 'wood');
     }
+    // Match trunk and rock colliders to their generated prop, including offset roots.
+    const loose = new Map();
+    for (const list of [cd.trees,cd.deadTrees,cd.rocks,cd.drocks]) {
+      for (const item of list) loose.set(item.x+','+item.z,item);
+    }
+    for (const cell of cd.cells) for (const c of cell) c.loose ??= loose.get(c.x+','+c.z);
     genList.add(ci);
     return cd;
   }
@@ -1063,7 +1172,7 @@ export function createWorld(scene) {
             const a = i * 2.39996 - tree.ry;
             const rx = x + Math.cos(a) * tree.radius * 1.8, rz = z + Math.sin(a) * tree.radius * 1.8;
             if (rx >= x0 && rx < x0 + CH && rz >= z0 && rz < z0 + CH && pathDist(rx, rz) > 2.5) {
-              addCircle(cd, rx, rz, tree.radius * 0.45, Math.min(0.6, tree.height * 0.019), 'wood', q);
+              addCircle(cd, rx, rz, tree.radius * 0.45, Math.min(0.6, tree.height * 0.019), 'wood', q).loose = tree;
             }
           }
         }
@@ -1098,7 +1207,7 @@ export function createWorld(scene) {
         cd.logs.push({ x, z, a, size });
         for (const o of size > 1 ? along : [-1.5, 0, 1.5]) {
           const lx = x + Math.cos(a) * o, lz = z - Math.sin(a) * o;
-          if (lx >= x0 && lx < x0 + CH && lz >= z0 && lz < z0 + CH) addCircle(cd, lx, lz, 0.4 * size, 0.7 * size, 'wood');
+          if (lx >= x0 && lx < x0 + CH && lz >= z0 && lz < z0 + CH) addCircle(cd, lx, lz, 0.4 * size, 0.7 * size, 'wood').loose = cd.logs.at(-1);
         }
       }
       // reeds around water
@@ -1296,7 +1405,8 @@ export function createWorld(scene) {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     let n = 0;
-    for (const it of list) if (fill(it, n)) { m.setMatrixAt(n, m4); if (m.instanceColor || it.__c) m.setColorAt(n, c4); n++; }
+    m.userData.loose = ![pillarGeo,ruinGeo,lanternGeo].includes(geo);
+    for (const it of list) if (fill(it, n) && !(m.userData.loose && voids.gone(m4.elements[12],m4.elements[14]))) { m.setMatrixAt(n, m4); if (m.instanceColor || it.__c) m.setColorAt(n, c4); n++; }
     m.count = n;
     if (!n) { m.dispose(); return null; }
     m.castShadow = shadow; m.receiveShadow = true;
@@ -1322,6 +1432,13 @@ export function createWorld(scene) {
       return desertWeight(x,z) > 0.5 ? models.desert_ground :
         wasteWeight(x,z) > .5 || ringWeight(x,z) > 0.5 || darkBlob(x,z) > 0.6 ? models.wasteland_ground : models.forest_ground;
     });
+    const positions = g.attributes.position, biomeBlend = new Float32Array(positions.count*2);
+    for (let i=0; i<positions.count; i++) {
+      const x = positions.getX(i), z = positions.getZ(i);
+      biomeBlend[2*i] = desertWeight(x,z);
+      biomeBlend[2*i+1] = wasteWeight(x,z);
+    }
+    g.setAttribute('biomeBlend', new THREE.BufferAttribute(biomeBlend, 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.userData.own = true;
     return m;
@@ -1340,7 +1457,23 @@ export function createWorld(scene) {
     pos.push(...toxic);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     if (cleanCount) g.addGroup(0, cleanCount, 0);
-    if (toxic.length) g.addGroup(cleanCount, toxic.length / 3, 1);
+    if (toxic.length) {
+      g.addGroup(cleanCount, toxic.length / 3, 1);
+      // Blend currents at confluences, keeping each stream in its own coordinates.
+      const uv = new Float32Array(pos.length / 3 * 4);
+      for (let i = cleanCount; i < pos.length/3; i++) {
+        const x = pos[3*i], z = pos[3*i+2];
+        uv[4*i+1] = uv[4*i+3] = Infinity;
+        for (const r of RIVERS) {
+          const v = r.h ? x : z, k = 4*i + (r.h ? 2 : 0);
+          const offset = (r.h ? z : x) - r.base - r.a*Math.sin(r.f1*v+r.p1) - r.b*Math.sin(r.f2*v+r.p2);
+          if (Math.abs(offset) >= Math.abs(uv[k+1])) continue;
+          uv[k] = v;
+          uv[k+1] = offset;
+        }
+      }
+      g.setAttribute('riverUV', new THREE.BufferAttribute(uv,4));
+    }
     const nr = new Float32Array(pos.length); for (let i = 1; i < nr.length; i += 3) nr[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, [waterMat, toxicMat]); m.userData.own = true;
@@ -1441,7 +1574,7 @@ export function createWorld(scene) {
     let a = 0, b = 0;
     for (let i = 0; i < L.n; i++) {
       const dx = L.xs[i] - lodX, dz = L.zs[i] - lodZ, d2 = dx * dx + dz * dz;
-      if (d2 > fr2) continue;
+      if (d2 > fr2 || voids.gone(L.xs[i],L.zs[i])) continue;
       const src = i * 16;
       if (d2 < nr2) { const o = a * 16; for (let k = 0; k < 16; k++) na[o + k] = L.mats[src + k]; nc[a * 3] = L.cols[i * 3]; nc[a * 3 + 1] = L.cols[i * 3 + 1]; nc[a * 3 + 2] = L.cols[i * 3 + 2]; a++; }
       else { const o = b * 16; for (let k = 0; k < 16; k++) fa[o + k] = L.mats[src + k]; fc[b * 3] = L.cols[i * 3]; fc[b * 3 + 1] = L.cols[i * 3 + 1]; fc[b * 3 + 2] = L.cols[i * 3 + 2]; b++; }
@@ -1450,6 +1583,23 @@ export function createWorld(scene) {
     L.near.instanceMatrix.needsUpdate = true; L.far.instanceMatrix.needsUpdate = true;
     L.near.instanceColor.needsUpdate = true; L.far.instanceColor.needsUpdate = true;
   }
+  W.refreshScenery = (x,z) => {
+    for (const {g} of W.loaded.values()) for (const mesh of g.children) {
+      if (!mesh.userData.loose) continue;
+      const a = mesh.instanceMatrix.array;
+      let n=0;
+      for(let i=0;i<mesh.count;i++){
+        if(voids.gone(a[i*16+12],a[i*16+14])) continue;
+        a.copyWithin(n*16,i*16,i*16+16);
+        mesh.instanceColor?.array.copyWithin(n*3,i*3,i*3+3);
+        n++;
+      }
+      mesh.count=n;
+      mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+    }
+    W.updateGrass(x,z,true);
+  };
   W.updateLOD = (px, pz, far, force) => {
     if (!force && Math.hypot(px - lodX, pz - lodZ) < 3 && Math.abs(far - lodF) < 3) return;
     lodX = px; lodZ = pz; lodF = far; W.lodFar = far;
@@ -1477,7 +1627,8 @@ export function createWorld(scene) {
         const tint = t.tint || 1; cols[i * 3] = tint; cols[i * 3 + 1] = tint; cols[i * 3 + 2] = tint; xs[i] = t.x; zs[i] = t.z;
       });
       const mk = (geo, shadow) => {
-        const m = new THREE.InstancedMesh(geo, vcMat, n);
+        const m = new THREE.InstancedMesh(geo, nearGeo === models.thorn_bush ? vcMat : treeMat, n);
+        m.userData.loose = true;
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.boundingSphere = new THREE.Sphere(new THREE.Vector3(-HALF + cx * CH + CH / 2, 8, -HALF + cz * CH + CH / 2), nearGeo === ancientGeo ? 105 : 82);
@@ -1495,14 +1646,14 @@ export function createWorld(scene) {
       makeLod(D.bushes.map(b => ({ ...b, ry: b.a, radius: b.s * 1.1, height: b.s * 0.85, tint: b.t })),
         models.thorn_bush, bushGeo, -0.05);
     } else add(inst(bushGeo, vcMat, D.bushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s * 1.1, b.s * 0.85, b.s * 1.1); m4.compose(p4, q4, s4); c4.setScalar(b.t); b.__c = 1; return true; }));
-    if (models.dry_grass) add(inst(models.dry_grass, vcMat, D.dryBushes, b => {
+    if (models.dry_grass) add(inst(models.dry_grass, dryMat, D.dryBushes, b => {
       const x = b.x + 0.55;
       p4.set(x, hgt(x, b.z), b.z); q4.setFromAxisAngle(UP, b.a); s4.setScalar(b.s);
       m4.compose(p4, q4, s4); return true;
     }, false));
-    add(inst(dryBushGeo, vcMat, D.dryBushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s, b.s, b.s); m4.compose(p4, q4, s4); return true; }, false));
+    add(inst(dryBushGeo, dryMat, D.dryBushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s, b.s, b.s); m4.compose(p4, q4, s4); return true; }, false));
     add(inst(boneGeo, vcMat, D.bones, (b) => { p4.set(b.x, hgt(b.x, b.z), b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s, b.s, b.s); m4.compose(p4, q4, s4); return true; }, false));
-    add(inst(whiteRockGeo, vcMat, D.drocks, (r) => { p4.set(r.x, hgt(r.x, r.z) + r.sy * 0.2, r.z); e4.set(...r.e); q4.setFromEuler(e4); s4.set(r.sx, r.sy, r.sz); m4.compose(p4, q4, s4); c4.setRGB(...r.col); r.__c = 1; return true; }));
+    add(inst(whiteRockGeo, rockMat, D.drocks, (r) => { p4.set(r.x, hgt(r.x, r.z) + r.sy * 0.2, r.z); e4.set(...r.e); q4.setFromEuler(e4); s4.set(r.sx, r.sy, r.sz); m4.compose(p4, q4, s4); c4.setRGB(...r.col); r.__c = 1; return true; }));
     add(inst(pillarGeo, vcMat, D.pillars, (p) => { p4.set(p.x, hgt(p.x, p.z) - 0.2, p.z); e4.set(p.tilt, p.a, 0); q4.setFromEuler(e4); s4.set(p.r, p.h, p.r); m4.compose(p4, q4, s4); c4.setRGB(0.66, 0.55, 0.4); p.__c = 1; return true; }));
     add(inst(ruinGeo, vcMat, D.ruins, (r) => { p4.set(r.x, hgt(r.x, r.z) - 0.3, r.z); q4.setFromAxisAngle(UP, r.a); s4.set(r.w, r.h + 0.3, r.d); m4.compose(p4, q4, s4); c4.setRGB(0.6, 0.5, 0.36); r.__c = 1; return true; }));
     add(inst(rockGeo, vcMat, D.rocks, (r) => { p4.set(r.x, hgt(r.x, r.z) + r.sy * 0.25, r.z); e4.set(...r.e); q4.setFromEuler(e4); s4.set(r.sx, r.sy, r.sz); m4.compose(p4, q4, s4); c4.setScalar(r.t); r.__c = 1; return true; }));
@@ -1512,9 +1663,21 @@ export function createWorld(scene) {
       q4.setFromAxisAngle(UP, r.e[1]); s4.set(r.sx * 0.63, r.sy * 0.28, r.sz * 0.62);
       m4.compose(p4, q4, s4); return true;
     }, false));
+    const colonies = [];
+    if (wm && models.fungal_cluster) {
+      const rng = seeded(cx,cz,794);
+      for (let i = 0; i < CH*CH/10; i++) {
+        const x = cx*CH-HALF+rng()*CH, z = cz*CH-HALF+rng()*CH;
+        if (!toxicCell(x,z) || riverDist(x,z)>13 || hgt(x,z)<WATER_Y) continue;
+        for (let k=0; k<4; k++) {
+          const bx=x+rng()*3-1.5, bz=z+rng()*3-1.5;
+          if (hgt(bx,bz)>WATER_Y) colonies.push({x:bx,z:bz,s:.75+rng()*1.55,ry:rng()*6.28,bank:true});
+        }
+      }
+    }
     if (models.fungal_cluster) add(inst(models.fungal_cluster, vcMat,
-      D.trees.filter(t => t.q < frac && !t.radius && hash2(t.x,t.z,792) < 0.08), t => {
-        const x = t.x + 0.65 * t.s;
+      D.trees.filter(t => t.q < frac && !t.radius && hash2(t.x,t.z,792) < 0.08).concat(colonies), t => {
+        const x = t.bank ? t.x : t.x + 0.65 * t.s;
         p4.set(x, hgt(x, t.z), t.z); q4.setFromAxisAngle(UP, t.ry); s4.setScalar(t.s);
         m4.compose(p4, q4, s4); return true;
       }, false));
@@ -1652,7 +1815,7 @@ export function createWorld(scene) {
     const pa = geo.attributes.position, ca = geo.attributes.color;
     for (let i = 0; i < pa.count; i++) { const k = 0.75 + pa.getY(i) * 1.6; ca.setXYZ(i, ca.getX(i) * k, ca.getY(i) * k, ca.getZ(i) * k); }
     const MAXG = 4200;
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), MAXG);
+    const mesh = new THREE.InstancedMesh(geo, paint(new THREE.MeshLambertMaterial({ vertexColors: true }), 'grass', W.skyTime), MAXG);
     mesh.frustumCulled = false; mesh.count = 0;
     scene.add(mesh);
     W.grass = { mesh, cx: 1e9, cz: 1e9, max: MAXG, radius: 32 };
@@ -1669,7 +1832,7 @@ export function createWorld(scene) {
         if (Math.hypot((cx + 0.5) * cs - px, (cz + 0.5) * cs - pz) > R0) continue;
         for (let k = 0; k < density; k++) {
           const x = (cx + hash2(cx, cz, k * 7 + 1)) * cs, z = (cz + hash2(cx, cz, k * 7 + 2)) * cs;
-          if (Math.abs(x) > HALF - 3 || Math.abs(z) > HALF - 3) continue;
+          if (voids.gone(x,z) || Math.abs(x) > HALF - 3 || Math.abs(z) > HALF - 3) continue;
           if (hash2(cx, cz, k * 7 + 3) < 0.25 || W.inBuilding(x, z) || Math.hypot(x - CAMP.x, z - CAMP.z) < 3.5) continue;
           const h = hgt(x, z);
           if (desertWeight(x, z) > 0.3 || wasteWeight(x, z) > .45 || ringWeight(x, z) > hash2(cx, cz, 11) + 0.3) continue;
@@ -1692,26 +1855,26 @@ export function createWorld(scene) {
   {
     const R = mulberry32(99), RR = (a, b) => a + R() * (b - a);
     const g = new THREE.Group(); g.position.set(CAMP.x, H_CAMP, CAMP.z); scene.add(g);
-    const stoneM = new THREE.MeshLambertMaterial({ color: 0x5c5f66, flatShading: true });
+    const stoneM = new WornMaterial({ color: 0x5c5f66, flatShading: true });
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2, s = RR(0.18, 0.28);
       const st = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), stoneM);
       st.position.set(Math.cos(a) * 0.85, s * 0.5, Math.sin(a) * 0.85); st.rotation.set(RR(0, 3), RR(0, 3), 0); st.castShadow = true; g.add(st);
     }
-    const logM = new THREE.MeshLambertMaterial({ color: 0x3a2618, flatShading: true });
+    const logM = new WornMaterial({ color: 0x3a2618, flatShading: true });
     for (let i = 0; i < 4; i++) {
       const l = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.1, 6), logM);
       l.rotation.order = 'YXZ'; l.position.set(0, 0.22, 0); l.rotation.set(Math.PI / 2 - 0.45, (i / 4) * Math.PI * 2, 0); g.add(l);
     }
-    const ash = new THREE.Mesh(new THREE.CircleGeometry(0.8, 10), new THREE.MeshBasicMaterial({ color: 0x0a0806 })); ash.rotation.x = -Math.PI / 2; ash.position.y = 0.03; g.add(ash);
+    const ash = new THREE.Mesh(new THREE.CircleGeometry(0.8, 10), new PaintedBasic({ color: 0x0a0806 })); ash.rotation.x = -Math.PI / 2; ash.position.y = 0.03; g.add(ash);
     for (let i = 0; i < 3; i++) {
-      const a = 0.6 + i * 2.2, l = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 1.7, 7), new THREE.MeshLambertMaterial({ color: 0x4a3524, flatShading: true }));
+      const a = 0.6 + i * 2.2, l = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 1.7, 7), new WornMaterial({ color: 0x4a3524, flatShading: true }));
       l.position.set(Math.cos(a) * 2.7, 0.24, Math.sin(a) * 2.7); l.rotation.set(0, -a, Math.PI / 2); l.castShadow = true; l.receiveShadow = true; g.add(l);
     }
-    const tent = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.9, 4).rotateY(Math.PI / 4).translate(0, 0.95, 0), new THREE.MeshLambertMaterial({ color: 0x4a5236, flatShading: true }));
+    const tent = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.9, 4).rotateY(Math.PI / 4).translate(0, 0.95, 0), new WornMaterial({ color: 0x4a5236, flatShading: true }));
     tent.position.set(5.2, 0, -3.4); tent.rotation.y = 0.5; tent.scale.set(1, 1, 1.35); tent.castShadow = true; tent.receiveShadow = true; g.add(tent);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.65, 0.3), new THREE.MeshLambertMaterial({ color: 0x6a3a2a, flatShading: true })); pack.position.set(2.2, 0.33, -2.3); pack.rotation.y = 0.8; pack.castShadow = true; g.add(pack);
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.6), new THREE.MeshLambertMaterial({ color: 0x4a3f2a, flatShading: true })); crate.position.set(-2.6, 0.25, -2.4); crate.rotation.y = 0.3; crate.castShadow = true; g.add(crate);
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.65, 0.3), new WornMaterial({ color: 0x6a3a2a, flatShading: true })); pack.position.set(2.2, 0.33, -2.3); pack.rotation.y = 0.8; pack.castShadow = true; g.add(pack);
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.6), new WornMaterial({ color: 0x4a3f2a, flatShading: true })); crate.position.set(-2.6, 0.25, -2.4); crate.rotation.y = 0.3; crate.castShadow = true; g.add(crate);
     extraCircles.push({ x: CAMP.x, z: CAMP.z, r: 1.0, h: 0.8, kind: 'rock' }, { x: CAMP.x + 5.2, z: CAMP.z - 3.4, r: 1.7, h: 1.6, kind: 'wood' }, { x: CAMP.x - 2.6, z: CAMP.z - 2.4, r: 0.5, h: 0.5, kind: 'wood' });
     cdata[Math.floor((CAMP.z + HALF) / CH) * NCH + Math.floor((CAMP.x + HALF) / CH)] = undefined;
     const flameTex = radialTex([[0, 'rgba(255,240,170,1)'], [0.3, 'rgba(255,150,40,0.85)'], [0.7, 'rgba(255,70,10,0.25)'], [1, 'rgba(255,40,0,0)']]);
@@ -1793,6 +1956,7 @@ export function createWorld(scene) {
   const cultMist = new THREE.Color(0xde5737);
   let updateDragons;
   W.update = (dt, t, px, py, pz, dark = 0) => {
+    riverTime.value += dt;
     W.time = t;
     W.skyTime.value = t;
     W.strands.visible = W.wasteSky.value > 0;
@@ -1804,9 +1968,11 @@ export function createWorld(scene) {
     moon.target.position.set(px, py, pz);
     moon.position.set(px + moonDir.x * 120, py + moonDir.y * 120, pz + moonDir.z * 120);
     redMoon.target.position.set(px, py, pz); redMoon.position.set(px + redDir.x * 120, py + redDir.y * 120, pz + redDir.z * 120);
+    voids.restore();
     W.updateChunks(px, pz);
     W.updateLOD(px, pz, scene.fog.far + 8);
     W.updateGrass(px, pz);
+    voids.update(dt,W,px,pz);
     for (const ch of W.loaded.values()) for (const lantern of ch.hangingLanterns) {
       lantern.rotation.z = Math.sin(t * 0.65 + lantern.userData.ph) * 0.035;
     }

@@ -1,3 +1,4 @@
+import { PaintedBasic, WornMaterial } from './paint.js';
 import { moveForce } from './ultimate.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, pick, mergeGeos, rayCapsuleT, raySphereT } from './util.js';
@@ -12,8 +13,8 @@ const RITUAL = [['raise', 6], ['bow', 4], ['pray', 7], ['sit', 9]];
 const ROBES = [0x2a0d0d, 0x3a1410, 0x1a1414, 0x2e2418, 0x101018];
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const matCache = new Map();
-const mat = (c) => matCache.get(c) || matCache.set(c, new THREE.MeshLambertMaterial({ color: c, flatShading: true })).get(c);
-const faceMat = new THREE.MeshBasicMaterial({ color: 0x050403 });
+const mat = (c) => matCache.get(c) || matCache.set(c, new WornMaterial({ color: c, flatShading: true })).get(c);
+const faceMat = new PaintedBasic({ color: 0x050403 });
 const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff6a20, fog: false });
 export const CULT_MAGIC = {
   minRange: 5, maxRange: 28, windup: 0.65, speed: 14, damage: 12,
@@ -38,7 +39,7 @@ const G = {
   dagger: new THREE.BoxGeometry(0.03, 0.03, 0.32).translate(0, -0.68, 0.17),
 };
 const lowCultist = mergeGeos([{ geo: new THREE.CylinderGeometry(0.22, 0.55, 1.6, 6).translate(0, 0.8, 0), color: 0x2a0d0d }, { geo: new THREE.ConeGeometry(0.25, 0.6, 6).translate(0, 1.85, 0), color: 0x2a0d0d }]);
-const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const vcMat = new WornMaterial({ vertexColors: true, flatShading: true });
 
 function buildCultist() {
   const robe = mat(pick(ROBES)), skin = mat(0x6a4a34);

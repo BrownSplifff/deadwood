@@ -1,3 +1,4 @@
+import { WornMaterial, PaintedStandard } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { bbModels } from './model-pack.js';
 
@@ -32,7 +33,7 @@ function addFirstPersonHand(group, grip) {
     group.add(m);
     return m;
   };
-  const glove = new THREE.MeshLambertMaterial({ color: 0x322b2a });
+  const glove = new WornMaterial({ color: 0x322b2a });
   add(new THREE.BoxGeometry(.086, .113, .076), glove, .018, -.013, -.016);
   for (let i = 0; i < 4; i++)
     add(new THREE.BoxGeometry(.068, .021, .038), glove, -.006, .021 - i * .024, .026);
@@ -60,12 +61,12 @@ export function buildSword(firstPerson = false) {
     blade.position.y = .14;
     group.add(blade);
     const bladePart = model.getObjectByName('blade') || model.getObjectByName('Blade');
-    if (firstPerson) addFirstPersonHand(group, new THREE.MeshLambertMaterial({ color: 0x161821 }));
+    if (firstPerson) addFirstPersonHand(group, new WornMaterial({ color: 0x161821 }));
     return { group, blade: bladePart || blade };
   }
-  const steel = new THREE.MeshStandardMaterial({ color: 0x9da7ac, metalness: .42, roughness: .4 });
-  const grip = new THREE.MeshLambertMaterial({ color: 0x161821 });
-  const brass = new THREE.MeshLambertMaterial({ color: 0xc17c41 });
+  const steel = new PaintedStandard({ color: 0x9da7ac, metalness: .42, roughness: .4 });
+  const grip = new WornMaterial({ color: 0x161821 });
+  const brass = new WornMaterial({ color: 0xc17c41 });
   const red = new THREE.MeshBasicMaterial({ color: 0xff1022, toneMapped: false });
   const add = (geometry, material, x, y, z) => {
     const m = new THREE.Mesh(geometry, material);

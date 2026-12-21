@@ -37,6 +37,7 @@ export function encounters({ scene, world, dogs, npcs, hanging, worms, mummy }) 
     else if (kind === 'projectile') {
       if (!bolts.has(id)) {
         const m =
+          v.style === 'orb' ? new THREE.Mesh(mummy.orbGeo, mummy.orbMat) :
           v.style === 'ring'
             ? new THREE.Mesh(mummy.ringGeo, mummy.ringMat)
             : v.style === 'strip'

@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, smoothstep, mulberry32, mergeGeos, mergeUV } from './util.js';
 import { desertWeight } from './biomes.js';
@@ -231,12 +232,12 @@ export function createDesert(ctx) {
     floor: canvasTex(128, 128, (c, w, h) => { c.fillStyle = '#9a8462'; c.fillRect(0, 0, w, h); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { c.fillStyle = `rgba(0,0,0,${0.05 + Math.random() * 0.12})`; c.fillRect(i * 32 + 1, j * 32 + 1, 30, 30); } c.strokeStyle = 'rgba(40,25,10,0.6)'; for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32, h); c.moveTo(0, i * 32); c.lineTo(w, i * 32); c.stroke(); } }),
   };
   const M = {
-    stone: new THREE.MeshLambertMaterial({ map: tex.stone, color: 0xd8c4a0 }),
-    carved: new THREE.MeshLambertMaterial({ map: tex.carved, color: 0xd8c4a0 }),
-    ceil: new THREE.MeshLambertMaterial({ map: tex.stone, color: 0x6e5c46 }),
-    floor: new THREE.MeshLambertMaterial({ map: tex.floor, color: 0xb8a07a }),
-    shell: new THREE.MeshLambertMaterial({ map: tex.shell, color: 0xd0b88e, fog: false }),
-    vc: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+    stone: new WornMaterial({ map: tex.stone, color: 0xd8c4a0 }),
+    carved: new WornMaterial({ map: tex.carved, color: 0xd8c4a0 }),
+    ceil: new WornMaterial({ map: tex.stone, color: 0x6e5c46 }),
+    floor: new WornMaterial({ map: tex.floor, color: 0xb8a07a }),
+    shell: new WornMaterial({ map: tex.shell, color: 0xd0b88e, fog: false }),
+    vc: new WornMaterial({ vertexColors: true, flatShading: true }),
     shaft: new THREE.MeshBasicMaterial({ color: 0x9fb4e0, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   };
   const flameTex = (() => {

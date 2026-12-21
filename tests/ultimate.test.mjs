@@ -115,3 +115,18 @@ test('LifeTrace sequences require stable poses and a forward push', () => {
   hold(false, 1, 7000);
   assert.equal(casts.length, 2);
 });
+
+test('solo Singularity squeezes captured enemies and leaves no corpse', () => {
+  const e = { x: 6, y: 0, z: -8, hp: 90, parts: { root: new Group() } };
+  const zombies = {
+    list:[e], world:{hgt:()=>0},
+    damage(target,damage){ target.dead = damage >= target.hp; },
+  };
+  castUltimate({solo:true,pos:{x:0,y:0,z:0},yaw:0}, new Inventory(), zombies, 'singularity');
+  advanceForce(zombies,e,3);
+  assert.ok(e.parts.root.scale.x < 1 && e.parts.root.scale.x > 0);
+  advanceForce(zombies,e,1.2);
+  assert.ok(e.dead);
+  assert.equal(e.parts.root.scale.x,0);
+  assert.equal(e.removeAfter,0);
+});

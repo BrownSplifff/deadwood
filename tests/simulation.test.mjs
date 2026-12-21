@@ -168,6 +168,19 @@ test('server enforces cooldown, ammo, damage, shared kill and one drop', () => {
   assert.equal(a.shots, 1);
 });
 
+test('Ember gun uses its own fifth slot and ammunition in co-op', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  game.receive({ type: 'enter', id: 'ember', name: 'Ember', slot: 0 });
+  const p = game.players.get('ember');
+  game.action(p, { kind: 'equip', index: 4 });
+  assert.equal(p.gun, 4);
+  game.time += .5;
+  game.receive({ type: 'input', id: p.id, data: { seq: 1, mask: 0, yaw: 0, pitch: 0 } });
+  game.action(p, { kind: 'fire' });
+  assert.equal(p.ammo[4].mag, 7);
+  assert.equal(p.ammo[0].mag, 30);
+});
+
 test('Ember Blade hits across its arc, respects range, cover and cooldown, and uses no ammo', () => {
   const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
   game.receive({ type: 'enter', id: 'blade', name: 'Blade', slot: 0 });
@@ -446,7 +459,10 @@ test('all four pyramid entrances reveal moving guards before any damage', () => 
     }
     for (let i = 0; i < 100; i++) {
       game.step(.05);
-      assert.ok(boss.actors.every(a => !a.projs.length && (!a.m.act || a.m.act.type === 'melee')));
+      for (const a of boss.actors) {
+        if (a.caster) assert.ok(a.projs.every(p => p.magic) && (!a.m.act || a.m.act.type === 'bandage'));
+        else assert.ok(!a.projs.length && (!a.m.act || a.m.act.type === 'melee'));
+      }
     }
     for (const [i, a] of boss.actors.entries())
       for (const b of boss.actors.slice(i + 1))
@@ -500,4 +516,43 @@ test('only submerged wasteland players take toxic water damage', () => {
   stand(95, -70);
   assert.equal(p.body.inWater, true);
   assert.equal(p.body.health, 92);
+});
+
+test('sentinel pull stops short without poisoning or hurting the player and one guard casts', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  game.receive({ id: 'p', slot: 0, type: 'enter', name: 'Scout' });
+  const body = game.players.get('p').body, boss = game.mummy, g = boss.G;
+  body.pos.set(g.x + 20, g.F, g.z);
+  boss.nextPull = 0;
+  boss.update(.05, 0, body, true);
+  assert.ok(boss.field?.sentinel);
+  const hp = body.health;
+  for (let i = 0; i < 30; i++) boss.influence(body, .05);
+  assert.ok(body.pos.x < g.x + 12);
+  for (const {m} of boss.actors) assert.ok(Math.hypot(m.x-body.pos.x,m.z-body.pos.z) >= 4.999);
+  assert.equal(body.health, hp);
+  assert.equal(body.poison, 0);
+  assert.equal(boss.actors.filter(a => a.caster).length, 1);
+  const caster = boss.wings[0];
+  caster.choose(12);
+  caster.runAction(.6, 7, body, 12, 0);
+  assert.equal(caster.projs[0].magic, true);
+  let hits = 0;
+  caster.onPlayerHit = () => hits++;
+  boss.field = null;
+  boss.time = 7;
+  for (let i = 0; i < 40; i++) caster.updateProjectiles(.05, body, true);
+  assert.equal(hits, 1);
+});
+
+test('hallucinations spare one teammate while solo remains vulnerable', () => {
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  for (let slot = 0; slot < 4; slot++) {
+    game.receive({ id: String(slot), slot, type: 'enter', name: 'Scout' });
+    game.step(.05);
+    const party = game.mummy.party;
+    assert.equal(party.length, slot+1);
+    for (const b of party) game.mummy.poison(b);
+    assert.equal(party.filter(b => b.poison > 0).length, Math.max(1,slot));
+  }
 });

@@ -1,10 +1,11 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, rayCapsuleT, raySphereT } from './util.js';
 
 // =====================================================================================
 //  THE ANCIENT MUMMY - desert boss, in the heart of the Great Pyramid.
 // Three armoured sentinels guard the Pharaoh.
-export const MCFG = { guardHp: 420, hp: 2400, scale: 4.1, headMul: 3 };
+export const MCFG = { guardHp: 650, hp: 2400, scale: 4.1, headMul: 3 };
 const S = MCFG.scale / 1.65;   // distance scale relative to the original design
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 
@@ -24,10 +25,10 @@ class Guardian {
     this.m = null;
     this.projs = [];
     this.onPlayerHit = null; this.onDefeat = null; this.onGrab = null;
-    this.clothMat = new THREE.MeshLambertMaterial({ map: clothTex(), color: 0xd8c8a4 });
-    this.stripMat = new THREE.MeshLambertMaterial({ map: this.clothMat.map, color: 0xe0d0aa, side: THREE.DoubleSide });
-    this.goldMat = new THREE.MeshLambertMaterial({ color: 0xd8a030, emissive: 0x2a1800 });
-    this.blueMat = new THREE.MeshLambertMaterial({ color: 0x1a2a6a });
+    this.clothMat = new WornMaterial({ map: clothTex(), color: 0xd8c8a4 });
+    this.stripMat = new WornMaterial({ map: this.clothMat.map, color: 0xe0d0aa, side: THREE.DoubleSide });
+    this.goldMat = new WornMaterial({ color: 0xd8a030, emissive: 0x2a1800 });
+    this.blueMat = new WornMaterial({ color: 0x1a2a6a });
     this.eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
     this.stripGeo = new THREE.BoxGeometry(0.16, 0.025, 1).translate(0, 0, 0.5);
     this.ringGeo = new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2);
@@ -160,6 +161,7 @@ class Guardian {
   strike(player, damage, kind) {
     const fight = this.encounter;
     if (this.m.phase === 1) {
+      if (fight.field?.sentinel) return;
       if (fight.time - fight.entryTimes.get(player) < 5 || fight.time - fight.lastStrike < 1.25) return;
       fight.lastStrike = fight.time;
     }
@@ -213,7 +215,7 @@ class Guardian {
       const tx = px - Math.sin(approach) * reach + Math.cos(approach) * offset;
       const tz = pz - Math.cos(approach) * reach - Math.sin(approach) * offset;
       const travel = Math.hypot(tx - m.x, tz - m.z);
-      let speed = Math.min(speedLimit, travel / dt);
+      let speed = this.encounter.field?.sentinel ? 0 : Math.min(speedLimit, travel / dt);
       if (m.hurtT > 0) speed *= 0.4;
       m.yaw = turn(m.yaw, toYaw, 3.2 * dt);
       if (speed > 0) {
@@ -228,7 +230,7 @@ class Guardian {
         this.world.resolve(m, 1.5, m.y);
       }
       m.speed = damp(m.speed, speed, 6, dt);
-      if (m.cool <= 0 && (m.phase === 2 || d < 3.4 * S) && this.canSee(player)) this.choose(d);
+      if (m.cool <= 0 && (m.phase === 2 || this.caster || d < 3.4 * S) && this.canSee(player)) this.choose(d);
     }
     this.pose(dt, t);
     this.place();
@@ -240,7 +242,8 @@ class Guardian {
     const m = this.m, ph = m.phase, r = Math.random();
     const cooldown = ph === 1 ? 2.6 : .85;
     let type;
-    if (ph === 2 && d < 7 * S && r < .28) type = 'slam';
+    if (ph === 1 && this.caster) type = 'bandage';
+    else if (ph === 2 && d < 7 * S && r < .28) type = 'slam';
     else if (d < 3.4 * S) type = 'melee';
     else if (ph === 2 && m.summonCool <= 0 && r < .25 && this.zombies.count('summon') < 5) type = 'summon';
     else if (ph === 2 && r < .6 && d < 40) type = 'grab';
@@ -280,9 +283,12 @@ class Guardian {
     const dist = hand.distanceTo(tgt), speed = type === 'grab' ? 34 : 30;
     tgt.x += player.vx * (dist / speed) * 0.6; tgt.z += player.vz * (dist / speed) * 0.6;
     const dir = new THREE.Vector3().subVectors(tgt, hand).normalize();
-    const mesh = new THREE.Mesh(this.stripGeo, this.stripMat); mesh.scale.set(type === 'grab' ? 3.6 : 2.4, type === 'grab' ? 3.6 : 2.4, 0.1);
+    const magic = this.caster && m.phase === 1;
+    const mesh = magic ? new THREE.Mesh(this.encounter.orbGeo, this.encounter.orbMat)
+      : new THREE.Mesh(this.stripGeo, this.stripMat);
+    if (!magic) mesh.scale.set(type === 'grab' ? 3.6 : 2.4, type === 'grab' ? 3.6 : 2.4, 0.1);
     this.scene.add(mesh);
-    this.projs.push({ type, start: hand, dir, len: 0, speed, max: type === 'grab' ? 45 : 60, state: 'fly', mesh, t: 0 });
+    this.projs.push({ type, magic, start: hand, dir, len: 0, speed, max: type === 'grab' ? 45 : 60, state: 'fly', mesh, t: 0 });
     this.audio.bandageWhip(hand);
   }
   summon(player) {
@@ -350,6 +356,16 @@ class Guardian {
         p.len -= 40 * dt;
         if (p.len <= 0) { this.scene.remove(p.mesh); this.projs.splice(i, 1); continue; }
       }
+      if (p.magic) {
+        if (p.state !== 'fly') {
+          this.scene.remove(p.mesh);
+          this.projs.splice(i, 1);
+        } else {
+          p.mesh.position.copy(p.start).addScaledVector(p.dir,p.len);
+          this.fx.emit(p.mesh.position, 2, 0x45eedd, 1, .23, null, 3);
+        }
+        continue;
+      }
       // keep the strip stretched from its start to the tip
       p.mesh.position.copy(p.start);
       p.mesh.lookAt(_d.copy(p.start).add(p.dir));
@@ -407,6 +423,10 @@ export class Mummy extends Guardian {
     super(...args);
     this.wings = [new Guardian(...args), new Guardian(...args)];
     this.actors = [this, ...this.wings];
+    this.wings[0].caster = true;
+    this.orbGeo = new THREE.IcosahedronGeometry(.44, 2);
+    this.orbMat = new THREE.MeshBasicMaterial({color: 0x71ffef});
+    this.party = [];
     for (const actor of this.actors) actor.encounter = this;
     this.halo = new THREE.Mesh(new THREE.RingGeometry(.98, 1, 96).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xff9852, transparent: true, opacity: .8 }));
@@ -418,6 +438,7 @@ export class Mummy extends Guardian {
     super.build(G);
     this.field = null;
     this.nextMagic = 3;
+    this.nextPull = 6;
     this.paused = false;
     this.entryTimes = new WeakMap();
     this.lastStrike = -Infinity;
@@ -476,6 +497,7 @@ export class Mummy extends Guardian {
   advancePhase() {
     if (this.defeated || this.m.phase !== 1 || this.actors.some(a => a.m.hp > 0)) return;
     const m = this.m;
+    this.field = null;
     Object.assign(m, { phase: 2, state: 'fight', hp: MCFG.hp, eye: 1, x: this.G.x - 6,
       y: this.G.F, z: this.G.z, act: { type: 'roar', dur: 1.5 }, actT: 0, cool: .5 });
     m.root.visible = true;
@@ -492,7 +514,7 @@ export class Mummy extends Guardian {
     this.light.intensity = this.active ? (final ? 760 : 340) : 0;
   }
   // Apply to each player, including non-targeted teammates inside the vortex.
-  influence(body, dt) {
+  influence(body, dt, predictOnly = false) {
     if (!this.inChamber(body)) {
       this.entryTimes?.delete(body);
       return;
@@ -502,12 +524,33 @@ export class Mummy extends Guardian {
     const f = this.field;
     const dx = f.x - p.x, dz = f.z - p.z, r = Math.hypot(dx, dz);
     if (r >= f.radius) return;
+    if (f.sentinel) {
+      // Bound the whole step by the nearest living body, even on a slow frame.
+      let step = Math.min(16 * dt, r - 5);
+      for (const a of this.actors) if (a.m.hp > 0)
+        step = Math.min(step, Math.hypot(p.x-a.m.x,p.z-a.m.z) - 5);
+      if (step <= 0) return;
+      const x = p.x, z = p.z;
+      p.x += dx * step/r; p.z += dz * step/r;
+      this.world.resolve(p,.4,p.y);
+      if (this.actors.some(a => a.m.hp > 0 && Math.hypot(p.x-a.m.x,p.z-a.m.z)<5)) {
+        p.x = x; p.z = z;
+      }
+      return;
+    }
     const k = Math.min(1, dt * (3 + 8 * f.age / f.duration) / Math.max(.01, r));
     p.x += dx * k; p.z += dz * k;
-    if (r < 5 && f.age >= f.duration - .5) this.poison(body);
+    if (!predictOnly && r < 5 && f.age >= f.duration - .5) this.poison(body);
     this.world.resolve(p, .4, p.y);
   }
-  poison(body) { body.poison = 6; body.stamina = 0; body.sprinting = false; }
+  poison(body) {
+    if (!body.poison && this.party.length > 1 &&
+        this.party.filter(b => b.poison > 0).length >= this.party.length - 1) return;
+    body.poison = 6;
+    if (body.solo) return;
+    body.stamina = 0;
+    body.sprinting = false;
+  }
   update(dt, t, player, alive) {
     if (!this.m) return;
     if (!this.defeated && (!alive || !this.inChamber(player))) {
@@ -535,6 +578,16 @@ export class Mummy extends Guardian {
         this.wings[1].lane = -1;
       }
       this.awaken();
+      if (this.field && (this.field.age += dt) >= this.field.duration) this.field = null;
+      if ((this.nextPull -= dt) <= 0) {
+        const source = this.actors.find(a => a.active && a.canSee(player));
+        if (source) {
+          const {x,y,z} = source.m;
+          this.field = {x,y,z,age:0,start:t,pull:true,sentinel:true,radius:34,duration:1.5};
+          this.nextPull = 11;
+          this.onMagic?.(this.field);
+        }
+      }
       const opening = t - this.entryTimes.get(player) < 5;
       if (opening) for (const actor of this.actors) actor.m.cool = Math.max(actor.m.cool, dt + .1);
       super.update(dt, t, player, alive);
@@ -573,7 +626,7 @@ export class Mummy extends Guardian {
   }
   die() {
     super.die();
-    this.field = null;
+    if (this.m.phase === 2) this.field = null;
     this.refreshArena();
   }
   // The two fallen sentinels return only in the poisoned player's view.

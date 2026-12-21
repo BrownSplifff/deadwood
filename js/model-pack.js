@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { mergeGeos } from './util.js';
 
@@ -337,7 +338,7 @@ export function decodeBlockbenchModel(bytes, opts = {}) {
       params.transparent = true;
       params.opacity = factor[3] ?? 1;
     }
-    const mat = new THREE.MeshLambertMaterial(params);
+    const mat = new WornMaterial(params);
     mat.name = def?.name || ('material_' + key);
 
     attachTexture(mat, 'map', resolveTexture(pbr.baseColorTexture?.index));

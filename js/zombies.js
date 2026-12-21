@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import { models } from './model-pack.js';
 import { advanceForce } from './ultimate.js';
 import { TWISTED, poseTwisted } from './twisted.js';
@@ -30,10 +31,10 @@ const HAIR = [0x1a1410, 0x3a2a1a, 0x6a5a3a, 0x8a8a84, 0x0e0e0e];
 const matCache = new Map();
 function mat(hex) {
   let m = matCache.get(hex);
-  if (!m) { m = new THREE.MeshLambertMaterial({ color: hex, vertexColors: true, flatShading: true }); matCache.set(hex, m); }
+  if (!m) { m = new WornMaterial({ color: hex, vertexColors: true, flatShading: true }); matCache.set(hex, m); }
   return m;
 }
-export const BAKED_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+export const BAKED_MAT = new WornMaterial({ vertexColors: true, flatShading: true });
 
 // ---- shared geometries (pivot at the top of each limb segment) ----
 let GEO = null;
@@ -99,7 +100,7 @@ function mesh(g, m, shadow) {
 /** Build an articulated humanoid. type: walker|runner|sprinter|brute|civil */
 const TWISTED_EYE = new THREE.SphereGeometry(0.026, 5, 4);
 const TWISTED_EYE_MAT = new THREE.MeshBasicMaterial({ color: 0xd5d6a4 });
-const packMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const packMaterial = new WornMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
 export function buildModel(type, shadow, desert = false) {
   if (!GEO) buildGeos();

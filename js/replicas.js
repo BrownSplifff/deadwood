@@ -21,6 +21,7 @@ export function replicas(context) {
     railway,
   } = context;
   const regional = encounters(context);
+  let previousEye;
   const enemies = new Map(),
     items = new Map();
   let boss,
@@ -103,6 +104,9 @@ export function replicas(context) {
           player.health = value.health;
         } else peer(entity);
       } else if (kind === 'bag') {
+        // The first snapshot may already include the reward in a completed world.
+        if (previousEye === false && value.eye) context.onPharaohDefeated();
+        previousEye = !!value.eye;
         inventory.eye = mummy.defeated = !!value.eye;
         inventory.slots = value.slots;
         inventory.changed();
@@ -227,6 +231,7 @@ export function replicas(context) {
     if (boss?.actors && mummy.m) mummy.replay(boss, dt, G.T);
   }
   function clear() {
+    previousEye = undefined;
     correctionX = correctionZ = 0;
     regional.clear();
     history.clear();

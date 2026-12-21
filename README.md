@@ -4,9 +4,10 @@ A first-person survival horror shooter set in a procedurally generated 4 km × 4
 a small haunted forest, a belt of hanging woods, and a vast desert with pyramids, cults, giant
 worms and an ancient mummy.
 
-Everything — terrain, trees, buildings, characters, animals, textures and sound — is generated in
-code. Built with Three.js (r160, bundled in `lib/`), plain JavaScript/HTML/CSS, no build step and
-no downloaded assets.
+The game uses Three.js r160, plain JavaScript, HTML and CSS. The world is generated
+in code using locally bundled assets. Four original AI-generated WebP textures in
+`lib/paint/` supply the moon, night panoramas and impasto detail. No image service
+or external texture downloads are required at runtime.
 
 ## Co-op for 2–4 players
 
@@ -142,7 +143,7 @@ lock). Headphones are recommended: most enemies are positional sounds before you
 | Left click | Shoot (hold for automatic fire on the rifle) |
 | Right click | Aim down sights (sniper: scope) |
 | R | Reload (opens an ammo box from the inventory if your reserve is empty) |
-| 1 / 2 / 3 / 4, mouse wheel | Rifle / Glock / Sniper / Ember Blade |
+| 1 / 2 / 3 / 4 / 5, mouse wheel | Rifle / Glock / Sniper / Ember Blade / Ember gun |
 | Shift | Sprint · while scoped: hold breath (steadies the scope) |
 | Space | Jump |
 | Ctrl or C (hold) | Crouch |
@@ -182,7 +183,7 @@ waves survived and survival time.
 You start on sand about ten metres beyond the Hanging Woods. In the default
 world the red moon and a pyramid are ahead, with the forest on your right.
 Your starting gear includes
-- AK rifle 30/120, Glock 17 17/51, Sniper 5/15, Ember Blade
+- AK rifle 30/120, Glock 17 17/51, Sniper 5/15, Ember Blade, Ember gun 8/32
 - inventory: 1 battery, 1 ammo box, 1 canned food, 1 water bottle
 - 100 health, 100% flashlight battery
 
@@ -215,13 +216,14 @@ Your starting gear includes
 - Taking damage gives a red screen flash. Below 35 health the edges pulse red and you hear your
   heartbeat (faster as health drops). Acid hits flash the screen green.
 
-### Stamina
-> **Currently disabled.** `staminaDrain: false` in `js/player.js` keeps stamina full: sprinting,
-> jumping, holding breath and infection do not drain it. Set it to `true` to restore the rules below.
+### Stamina and movement speed
 
-When enabled: sprinting drains 20/s (more when infected), jumping costs 6, holding breath while
-scoped drains 22/s. Stamina regenerates at 12/s while moving and 22/s while still. If it hits 0
-you are **exhausted** and cannot sprint until it recovers to 22.
+Single-player stamina stays full. Press **/** to double movement speed each time,
+including while mounted. Starting, restarting or loading a run resets speed to 1x.
+
+In multiplayer, sprinting drains 20/s (more when infected), jumping costs 12 and
+holding breath while scoped drains 22/s. Stamina regenerates at 12/s while moving
+and 22/s while still. Exhaustion blocks sprinting until stamina exceeds 22.
 
 ---
 
@@ -781,17 +783,39 @@ No music plays during gameplay.
 
 ## 20. Graphics settings and performance
 
-| | Low | Medium | High |
-|---|---|---|---|
-| Resolution scale | 0.75 | 1.0 | device (max 1.5) |
-| Moon shadows | off | 1024 | 2048 |
-| Trees drawn | 50% | 75% | 100% |
-| Full-detail tree radius | 22 m | 30 m | 40 m |
-| Base fog / view distance | 62 m | 78 m | 92 m |
-| Grass | sparse, 22 m | 30 m | dense, 38 m |
-| Max wave zombies / roamers | 12 / 3 | 16 / 5 | 22 / 7 |
-| Mist sprites / particles | 8 / 150 | 16 / 250 | 26 / 320 |
-| Zombie shadows | off | off | on |
+| Setting | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| Render scale | 75% | 100% | Device (max 150%) | Device (max 200%) |
+| Moon shadow map | Off | 1024 | 2048 | 2048 |
+| Solo tree fraction | 50% | 75% | 100% | 100% |
+| Full-detail tree radius | 22 m | 38 m | 54 m | 54 m |
+| Base fog distance | 62 m | 78 m | 102 m | 102 m |
+| Grass candidates per cell | 1 | 2 | 3 | 3 |
+| Grass radius | 22 m | 34 m | 46 m | 52 m |
+| Ambient occlusion and bloom | Off | Off | On | On |
+
+[Blood moon at the crossing](docs/graphics/theme.jpg) and [Singularity](docs/graphics/cast.jpg).
+
+Press **Q** in solo to collapse enemies and loose scenery within 32 metres of a point
+8 metres ahead. Trees, brush and rocks stay gone until a restart or load. Terrain,
+buildings, animals and quest objects survive. Co-op keeps the Pharaoh unlock and
+shared scenery. The Wastelands have violet clouds and golden auroras. The desert and forest retain their midnight sky and blood moon.
+The painted clouds drift across the sky dome with faster wisps below them.
+Sand, stone, bark, clothing, creatures, pickups and weapons sample the impasto
+texture at different scales. Moving parts carry their brushwork with them. Terrain paint uses world
+coordinates so adjacent chunks share the same brushwork. Compare the [original forest](docs/graphics/baseline.jpg) with the [updated forest](docs/graphics/medium.jpg).
+
+Online games use the full tree set on every preset. High and Ultra use a single
+post-processing pass on WebGL 2 devices with floating-point render targets.
+The other paths keep the direct renderer and ACES tone mapping.
+
+Run `node tests/forest.mjs medium --tour` with Chrome installed to capture the
+forest and repeat three trips through sand, city, deep forest and night.
+Run `node tests/forest.mjs high --crossing` for the near-spawn view with the HUD.
+The script writes JPEGs to the OS temporary directory. It reports full rebuild
+time separately from the settling interval and 30 sampled frame intervals.
+The final camera pose is fixed for each screenshot. The timing sample uses
+the gameplay camera. Geometry and texture counts track live resources, not bytes.
 
 **How it stays fast**
 - **Chunk streaming:**
@@ -886,7 +910,7 @@ Rendering is two passes: the world, then the gun on top.
 
 | What | Where |
 |---|---|
-| Walk/sprint speeds, jump, stamina on/off | `PCFG` in `js/player.js` |
+| Walk/sprint speeds, jump, stamina costs | `PCFG` in `js/player.js` |
 | Guns (damage, magazines, fire rate, loudness, ammo per box) | `GUNS` in `js/weapon.js` |
 | Zombie types, detection, melee range | `ZCFG` in `js/zombies.js` |
 | Waves, supplies, medkit heal, battery life | `CFG`, `waveCount`, `rollType` in `js/main.js` |

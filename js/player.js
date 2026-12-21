@@ -21,7 +21,9 @@ export class Player {
     this.camera = camera; this.world = world; this.audio = audio;
     this.reset();
   }
-  reset() {
+  reset({ solo = false } = {}) {
+    this.solo = solo;
+    this.speedMultiplier = 1;
     this.pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
     this.pos.y = this.world.hgt(this.pos.x, this.pos.z);
     this.vx = 0; this.vz = 0; this.vy = 0;
@@ -39,7 +41,10 @@ export class Player {
 
   update(dt, keys, ctx) {
     this.poison = Math.max(0, this.poison - dt);
-    if (this.poison) this.stamina = 0;
+    if (this.solo) {
+      this.stamina = PCFG.maxStamina;
+      this.exhausted = false;
+    } else if (this.poison) this.stamina = 0;
     const mount = ctx.mount;
     const sit = !mount && this.sitting;
     let fz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), rx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
@@ -55,6 +60,7 @@ export class Player {
     if (this.sprinting) target = PCFG.sprint; else if (crouch) target = PCFG.crouch; else if (ctx.aiming) target = PCFG.ads;
     target = mount ? (this.sprinting ? mount.run : mount.walk) * mount.bonus : target * (ctx.speedMul ?? 1);
     target *= ctx.weatherSpeed ?? 1;
+    if (this.solo) target *= this.speedMultiplier;
     this.inWater = this.world.isWater(this.pos.x, this.pos.z);
     if (this.inWater) target *= 0.55;
     // wish direction
@@ -69,21 +75,36 @@ export class Player {
 
     // stamina
     this.holdingBreath = !!(ctx.canMove && ctx.scoped && (keys.ShiftLeft || keys.ShiftRight) && this.stamina > 1);
-    if (this.sprinting) {
-      this.stamina -= 20 * (ctx.drainMul ?? 1) * dt;
-      if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
-    } else if (this.holdingBreath) {
-      this.stamina = Math.max(0, this.stamina - PCFG.breathCost * dt);
-    } else this.stamina = Math.min(PCFG.maxStamina, this.stamina + (moving ? 12 : 22) * (ctx.regenMul ?? 1) * dt);
-    // infection gnaws at stamina even when standing still
-    if (ctx.passiveDrain) this.stamina = Math.max(0, this.stamina - ctx.passiveDrain * dt);
+    if (!this.solo) {
+      if (this.sprinting) {
+        this.stamina -= 20 * (ctx.drainMul ?? 1) * dt;
+        if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
+      } else if (this.holdingBreath) {
+        this.stamina = Math.max(0, this.stamina - PCFG.breathCost * dt);
+      } else this.stamina = Math.min(PCFG.maxStamina, this.stamina + (moving ? 12 : 22) * (ctx.regenMul ?? 1) * dt);
+      // infection gnaws at stamina even when standing still
+      if (ctx.passiveDrain) this.stamina = Math.max(0, this.stamina - ctx.passiveDrain * dt);
 
-    if (this.poison) this.stamina = 0;
+      if (this.poison) this.stamina = 0;
+    }
     // jump + gravity
-    if (this.stamina >= PCFG.jumpCost && (!mount || mount.jump) && keys.Space && this.onGround && !sit && ctx.canMove) { this.vy = PCFG.jump; this.onGround = false; this.audio.jump(); this.stamina = Math.max(0, this.stamina - PCFG.jumpCost); }
+    if (this.stamina >= PCFG.jumpCost && (!mount || mount.jump) && keys.Space && this.onGround && !sit && ctx.canMove) {
+      this.vy = PCFG.jump; this.onGround = false; this.audio.jump();
+      if (!this.solo) this.stamina -= PCFG.jumpCost;
+    }
     this.vy -= PCFG.gravity * dt;
-    this.pos.x += this.vx * dt; this.pos.z += this.vz * dt; this.pos.y += this.vy * dt;
-    this.world.resolve(this.pos, mount?.radius ?? PCFG.radius, this.pos.y);
+    this.pos.y += this.vy * dt;
+    const radius = mount?.radius ?? PCFG.radius;
+    const dx = this.vx * dt, dz = this.vz * dt;
+    // Check the path between frames at boosted speeds so thin walls still block movement.
+    const steps = this.solo && this.speedMultiplier > 1 ? Math.max(1, Math.ceil(Math.hypot(dx, dz) / radius)) : 1;
+    const maxSteps = Math.ceil((this.world.SIZE ?? 4000) * 2 / radius);
+    for (let i = 0; i < Math.min(steps, maxSteps); i++) {
+      const { x, z } = this.pos;
+      this.pos.x += dx / steps; this.pos.z += dz / steps;
+      this.world.resolve(this.pos, radius, this.pos.y);
+      if (this.pos.x === x && this.pos.z === z) break;
+    }
     if (mount) {
       const length = Math.hypot(this.vx, this.vz);
       if (length > 0.1) for (const sign of [-1, 1]) {

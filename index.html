@@ -55,6 +55,23 @@
   <div id="toast"></div>
 </div>
 
+<aside id="end-credits" class="hidden" aria-live="polite" aria-label="End credits">
+  <svg viewBox="0 0 200 56" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="M0 28H60Q100 -10 140 28H200M60 28Q100 66 140 28M72 28Q100 0 128 28Q100 56 72 28Z"/>
+    <circle cx="100" cy="28" r="10"/><circle cx="100" cy="28" r="5" fill="currentColor"/>
+    <path d="M100 0V9M100 47V56M50 24L54 28L50 32L46 28ZM150 24L154 28L150 32L146 28Z"/>
+  </svg>
+  <p class="victory">The Pharaoh has fallen</p>
+  <h2>Deadwood</h2>
+  <p class="reward">Eye of the Pharaoh acquired &nbsp;·&nbsp; Press Q for Singularity</p>
+  <div class="credit-roll">
+    <p>Home theme <strong>Last Light &nbsp; / &nbsp; TurtleBeats &amp; Cintermon</strong></p>
+    <p>End theme <strong>Relic &nbsp; / &nbsp; AtlasAudio</strong></p>
+    <p>Thank you for playing</p>
+  </div>
+  <small>Press Enter to continue</small>
+</aside>
+
 <!-- ===== SCREENS ===== -->
 <div id="screens">
   <section id="menu" class="screen">
@@ -70,6 +87,7 @@
       <button id="btn-controls">Controls</button>
       <button id="btn-settings">Settings</button>
     </div>
+    <button id="btn-theme" hidden>▶ Play theme</button>
     <p class="foot">Best on a desktop browser · headphones recommended</p>
   </section>
 
@@ -111,9 +129,10 @@
           <tr><td>Mouse</td><td>Look / aim</td></tr>
           <tr><td>Left click</td><td>Shoot / slash blade (hold for auto fire)</td></tr>
           <tr><td>Right click</td><td>Aim down sights / scope</td></tr>
-          <tr><td>1 2 3 4 / Wheel</td><td>Rifle, Glock, Sniper, Ember Blade</td></tr>
+          <tr><td>1 2 3 4 5 / Wheel</td><td>AK, Glock, Sniper, Blade, Ember gun</td></tr>
           <tr><td>R</td><td>Reload</td></tr>
-          <tr><td>Shift</td><td>Sprint / gallop while mounted</td></tr>
+          <tr><td>Shift</td><td>Sprint / gallop (unlimited stamina in solo)</td></tr>
+          <tr><td>/</td><td>Double movement speed each press (solo only)</td></tr>
           <tr><td>Shift (scoped)</td><td>Hold breath</td></tr>
           <tr><td>Space</td><td>Jump on foot or on horseback</td></tr>
           <tr><td>Ctrl (or C)</td><td>Crouch (hold)</td></tr>
@@ -182,10 +201,11 @@
 
 <template id="tpl-settings">
   <label class="set"><span>Mouse sensitivity</span><input type="range" class="set-sens" min="0.2" max="3" step="0.05"><output></output></label>
-  <label class="set"><span>Volume</span><input type="range" class="set-vol" min="0" max="1" step="0.05"><output></output></label>
+  <label class="set"><span>Master volume</span><input type="range" class="set-vol" min="0" max="1" step="0.05"><output></output></label>
+  <label class="set"><span>Music</span><input type="range" class="set-music" min="0" max="1" step="0.05"><output></output></label>
   <div class="set"><button class="test-audio">Restart &amp; test sound</button><small role="status"></small></div>
   <div class="set"><span>Graphics quality</span>
-    <div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+    <div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button><button data-q="ultra">Ultra</button></div>
   </div>
 </template>
 

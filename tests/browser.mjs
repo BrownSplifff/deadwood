@@ -70,8 +70,22 @@ try {
     return p;
   }
   const a = await page();
+  await a.waitForFunction(() => !document.querySelector('#btn-theme').hidden || __dw.score.track?.currentTime > 0);
+  if (await a.isVisible('#btn-theme')) await a.click('#btn-theme');
+  await a.waitForFunction(() => __dw.score.cue === 'last-light' && __dw.score.track.currentTime > 0);
+  await a.click('#btn-settings');
+  assert.equal(await a.evaluate(() => __dw.score.cue), null);
+  await a.click('#settings .back');
   await a.click('#btn-play');
   await a.waitForFunction(() => __dw.G.mode === 'playing');
+  assert.equal(await a.evaluate(() => __dw.score.track), null);
+  await a.keyboard.down('/');
+  await a.keyboard.down('/'); // ignore keyboard repeat
+  await a.keyboard.up('/');
+  assert.equal(await a.evaluate(() => __dw.player.speedMultiplier), 2);
+  await a.keyboard.press('/');
+  assert.equal(await a.evaluate(() => __dw.player.speedMultiplier), 4);
+  assert.equal(await a.evaluate(() => __dw.player.solo), true);
   await a.keyboard.down('Tab');
   await a.keyboard.down('Tab');
   await a.keyboard.up('Tab');
@@ -79,6 +93,22 @@ try {
   assert.equal(await a.isVisible('#pause'), false);
   await a.keyboard.press('Tab');
   await a.waitForFunction(() => __dw.G.mode === 'playing');
+  await a.evaluate(() => {
+    const boss = __dw.mummy;
+    boss.build(__dw.world.desert.great);
+    for (const sentinel of boss.actors) sentinel.damage(100000);
+    boss.advancePhase();
+  });
+  await a.waitForFunction(() => __dw.mummy.m.phase === 2);
+  assert.equal(await a.evaluate(() => __dw.score.cue), null);
+  await a.evaluate(() => __dw.mummy.damage(100000));
+  await a.waitForFunction(() => __dw.G.mode === 'credits' && __dw.score.track?.currentTime > 0);
+  assert.equal(await a.evaluate(() => __dw.score.cue), 'relic');
+  assert.equal(await a.isVisible('#end-credits'), true);
+  await a.keyboard.press('Enter');
+  await a.waitForFunction(() => __dw.G.mode === 'playing' && !__dw.score.track);
+  assert.equal(await a.evaluate(() => __dw.inventory.eye), true);
+  assert.equal(await a.isVisible('#end-credits'), false);
   await a.evaluate(async () => {
     await __dw.campaign.save();
     __dw.toMenu();
@@ -86,8 +116,14 @@ try {
   await a.click('#btn-continue');
   await a.click('#world-panel button');
   await a.waitForFunction(() => __dw.G.mode === 'playing');
+  await a.evaluate(() => __dw.startWave());
+  await a.waitForFunction(() => __dw.zombies.aliveCount() > 0);
+  assert.equal(await a.evaluate(() => __dw.G.waveState), 'active');
+  assert.equal(await a.evaluate(() => __dw.inventory.eye && !__dw.score.track), true);
   await a.evaluate(() => __dw.toMenu());
+  assert.equal(await a.evaluate(() => __dw.score.cue), 'last-light');
   await a.click('#btn-host');
+  assert.equal(await a.evaluate(() => __dw.score.cue), null);
   await a.fill('#mp-name', 'Ada');
   await a.click('#mp-connect');
   await a.waitForFunction(() => document.querySelector('#mp-status').textContent.includes('unavailable'));
@@ -131,6 +167,8 @@ try {
       window.omitInputs = true;
       window.inputs = 0;
     });
+  await a.keyboard.press('/');
+  assert.deepEqual(await a.evaluate(() => [__dw.player.solo, __dw.player.speedMultiplier]), [false, 1]);
   const startX = await a.evaluate(() => __dw.player.pos.x);
   await a.keyboard.down('w');
   await a.waitForFunction(x => __dw.player.pos.x > x + 1.2, startX);

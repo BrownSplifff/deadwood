@@ -1,3 +1,4 @@
+import { PaintedBasic, WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, rand, raySphereT } from './util.js';
 
@@ -34,7 +35,7 @@ export class SandWorms {
   }
 
   build() {
-    const mat = new THREE.MeshLambertMaterial({ map: ringTex(), color: 0xc8a880, flatShading: true });
+    const mat = new WornMaterial({ map: ringTex(), color: 0xc8a880, flatShading: true });
     const segGeo = new THREE.CylinderGeometry(1, 1.08, 2.8, 14, 1, true);
     this.segs = [];
     const g = new THREE.Group(); g.visible = false; this.scene.add(g); this.group = g;
@@ -46,18 +47,18 @@ export class SandWorms {
     const head = new THREE.Group(); g.add(head); this.head = head;
     const R = WCFG.radius * 1.1;
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.95, 3, 16, 1, true), mat); collar.position.y = -0.5; head.add(collar);
-    const throat = new THREE.Mesh(new THREE.CircleGeometry(R * 0.92, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a0504, side: THREE.DoubleSide })); throat.position.y = 0.2; head.add(throat);
-    const petalMat = new THREE.MeshLambertMaterial({ map: mat.map, color: 0xb89a74, side: THREE.DoubleSide, flatShading: true });
+    const throat = new THREE.Mesh(new THREE.CircleGeometry(R * 0.92, 16).rotateX(-Math.PI / 2), new PaintedBasic({ color: 0x1a0504, side: THREE.DoubleSide })); throat.position.y = 0.2; head.add(throat);
+    const petalMat = new WornMaterial({ map: mat.map, color: 0xb89a74, side: THREE.DoubleSide, flatShading: true });
     this.petals = [];
     for (let k = 0; k < 3; k++) {
       const pv = new THREE.Group(); pv.rotation.y = (k / 3) * Math.PI * 2; head.add(pv);
       const hinge = new THREE.Group(); hinge.position.set(0, 0.8, R * 0.85); pv.add(hinge);
       const petal = new THREE.Mesh(new THREE.ConeGeometry(R * 0.85, 9, 6, 1, true, 0, Math.PI * 0.66).translate(0, 4.5, 0), petalMat);
       petal.rotation.y = Math.PI - Math.PI * 0.33; hinge.add(petal);
-      for (let t = 0; t < 5; t++) { const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1.4, 4), new THREE.MeshLambertMaterial({ color: 0xe8dcc0 })); tooth.position.set((t - 2) * 0.9, 1.5 + t % 2 * 2, -0.6); tooth.rotation.x = -1.2; hinge.add(tooth); }
+      for (let t = 0; t < 5; t++) { const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1.4, 4), new WornMaterial({ color: 0xe8dcc0 })); tooth.position.set((t - 2) * 0.9, 1.5 + t % 2 * 2, -0.6); tooth.rotation.x = -1.2; hinge.add(tooth); }
       this.petals.push(hinge);
     }
-    const teethMat = new THREE.MeshLambertMaterial({ color: 0xe0d4b4 });
+    const teethMat = new WornMaterial({ color: 0xe0d4b4 });
     for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2 + ring * 0.2, r = R * (0.8 - ring * 0.25);
       const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.5, 4), teethMat);
@@ -65,10 +66,10 @@ export class SandWorms {
       head.add(tooth);
     }
     // the sand mound that moves under the dunes while it hunts
-    this.mound = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xa48e68, flatShading: true }));
+    this.mound = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new WornMaterial({ color: 0xa48e68, flatShading: true }));
     this.mound.scale.set(5, 1.4, 6); this.mound.visible = false; this.scene.add(this.mound);
     // the vortex marking the strike point
-    this.vortex = new THREE.Mesh(new THREE.ConeGeometry(9, 2.5, 24, 1, true).rotateX(Math.PI), new THREE.MeshLambertMaterial({ color: 0x8a7050, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    this.vortex = new THREE.Mesh(new THREE.ConeGeometry(9, 2.5, 24, 1, true).rotateX(Math.PI), new WornMaterial({ color: 0x8a7050, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
     this.vortex.visible = false; this.scene.add(this.vortex);
   }
 

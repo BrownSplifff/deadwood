@@ -1,3 +1,5 @@
+import { GUNS, gunProp } from './weapon.js';
+import { WornMaterial } from './paint.js';
 import { replicas } from './replicas.js';
 import { SWORD, buildSword, swordPose } from './sword.js';
 import * as THREE from '../lib/three.module.min.js';
@@ -14,7 +16,7 @@ function avatar(name, id) {
   const group = new THREE.Group();
   group.name = 'Teammate ' + name;
   function box(x, y, z, w, h, d, color) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new WornMaterial({ color }));
     mesh.position.set(x, y, z);
     group.add(mesh);
     return mesh;
@@ -31,7 +33,9 @@ function avatar(name, id) {
   if (survivor.style === 'beard') box(0, 1.49, -0.13, 0.29, 0.14, 0.12, survivor.hair);
   box(0, 0.85, 0, 0.49, 0.075, 0.34, 0x292624);
   box(0, 1.15, 0.21, 0.39, 0.49, 0.19, 0x685037);
-  const prop = box(0.26, 1.15, -0.36, 0.095, 0.12, 0.68, 0x20242a);
+  const prop = new THREE.Group();
+  prop.position.set(.26,1.15,-.36);
+  group.add(prop);
   const sword = buildSword().group;
   sword.visible = false;
   group.add(sword);
@@ -333,7 +337,11 @@ export function setupMultiplayer(context) {
       peer.down = p.down;
       peer.sword.visible = p.gun === 3;
       peer.prop.visible = !peer.sword.visible;
-      peer.prop.scale.z = [1, 0.42, 1.35][p.gun] ?? 1;
+      if (peer.prop.visible && peer.equipped !== p.gun) {
+        peer.prop.clear();
+        peer.prop.add(gunProp(GUNS[p.gun].id));
+        peer.equipped = p.gun;
+      }
       if (peer.shots !== undefined && peer.shots !== p.shots) {
         if (peer.sword.visible) peer.swing = 0;
         else peer.prop.rotation.x = 0.28;

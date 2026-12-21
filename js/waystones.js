@@ -1,12 +1,13 @@
+import { PaintedBasic, WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 
 const column = new THREE.CylinderGeometry(0.43, 0.72, 3.6, 5).translate(0, 1.9, 0);
 const base = new THREE.CylinderGeometry(1.34, 1.52, 0.24, 7);
 const rune = new THREE.TorusGeometry(0.25, 0.026, 3, 4);
 const mote = new THREE.OctahedronGeometry(0.045);
-const rock = new THREE.MeshLambertMaterial({ color: 0x555752, flatShading: true });
-const dormant = new THREE.MeshBasicMaterial({ color: 0x657360 });
-const lit = new THREE.MeshBasicMaterial({ color: 0x9bffd9 });
+const rock = new WornMaterial({ color: 0x555752, flatShading: true });
+const dormant = new PaintedBasic({ color: 0x657360 });
+const lit = new PaintedBasic({ color: 0x9bffd9 });
 
 export function safeBeside(world, x, z, radius, distance = 2.5, height = 2.1) {
   for (let i = 0; i < 24; i++) {

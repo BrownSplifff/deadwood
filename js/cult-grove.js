@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { mulberry32 } from './util.js';
 
@@ -120,7 +121,7 @@ function ritualBanner() {
     p.setY(i,y-.21*(1-x*x/3.5)+(y < -1.7 ? rand()*.22 : 0));
   }
   geo.computeVertexNormals();
-  const mat=new THREE.MeshLambertMaterial({map:tex,emissiveMap:tex,emissive:0x8d4930,side:THREE.DoubleSide});
+  const mat=new WornMaterial({map:tex,emissiveMap:tex,emissive:0x8d4930,side:THREE.DoubleSide});
   return {geo,mat};
 }
 

@@ -1,3 +1,4 @@
+import { pigment, objectBrush } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, mergeGeos, rand } from './util.js';
 
@@ -20,20 +21,21 @@ function silhouette() {
   }
   const body = new THREE.Mesh(mergeGeos(pieces), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { fade: { value: 0 } },
+    uniforms: { pigment, fade: { value: 0 } },
     vertexShader: `
-      varying float rim;
+      varying float rim; varying vec3 local;
       void main() {
+        local = position;
         vec4 p = modelViewMatrix * vec4(position,1.);
         rim = pow(1. - max(0., dot(normalize(normalMatrix * normal), normalize(-p.xyz))), 3.);
         gl_Position = projectionMatrix * p;
       }
     `,
-    fragmentShader: `
-      varying float rim;
+    fragmentShader: objectBrush + `
+      varying float rim; varying vec3 local;
       uniform float fade;
       void main() {
-        gl_FragColor = vec4(vec3(.004,.003,.012) + rim * vec3(.26,.072,.10),fade);
+        gl_FragColor = vec4(oilFinish(vec3(.004,.003,.012) + rim * vec3(.26,.072,.10),local),fade);
       }
     `,
   }));

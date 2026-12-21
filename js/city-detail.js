@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { mulberry32 } from './util.js';
 
@@ -170,7 +171,7 @@ function citySheet() {
   ctx.putImageData(pixels,0,0);
   const tex=new THREE.CanvasTexture(canvas);
   tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
-  return new THREE.MeshLambertMaterial({map:tex,emissiveMap:tex,emissive:0x432f21,
+  return new WornMaterial({map:tex,emissiveMap:tex,emissive:0x432f21,
     side:THREE.DoubleSide,alphaTest:.35});
 }
 
@@ -203,7 +204,7 @@ function bracket() {
 }
 
 let sheet, fan;
-const fungusMaterial=new THREE.MeshLambertMaterial({
+const fungusMaterial=new WornMaterial({
   vertexColors:true,side:THREE.DoubleSide,emissive:0x351303,
 });
 

@@ -1,3 +1,4 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, pick, rayCapsuleT, raySphereT } from './util.js';
 
@@ -30,7 +31,7 @@ export function findDogPack(world, camps, bodies, roll = Math.random()) {
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const matCache = new Map();
-const mat = (c, e = 0) => matCache.get(c + ':' + e) || matCache.set(c + ':' + e, new THREE.MeshLambertMaterial({ color: c, emissive: e, flatShading: true })).get(c + ':' + e);
+const mat = (c, e = 0) => matCache.get(c + ':' + e) || matCache.set(c + ':' + e, new WornMaterial({ color: c, emissive: e, flatShading: true })).get(c + ':' + e);
 const FUR = [0x5a4a3a, 0x4a3e34, 0x6a5848, 0x3a322c];
 const G = {
   body: new THREE.CylinderGeometry(0.2, 0.17, 0.85, 7).rotateX(Math.PI / 2),

@@ -1,18 +1,19 @@
+import { WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { buildModel } from './zombies.js';
 import { hash2 } from './util.js';
 
-const hullMat = new THREE.MeshLambertMaterial({ color: 0x5a3828, side: THREE.DoubleSide, flatShading: true });
-const woodMat = new THREE.MeshLambertMaterial({ color: 0x38291e });
-const sailMat = new THREE.MeshLambertMaterial({ color: 0x978067, side: THREE.DoubleSide });
-const sandMat = new THREE.MeshLambertMaterial({ color: 0x8e7554, flatShading: true });
+const hullMat = new WornMaterial({ color: 0x5a3828, side: THREE.DoubleSide, flatShading: true });
+const woodMat = new WornMaterial({ color: 0x38291e });
+const sailMat = new WornMaterial({ color: 0x978067, side: THREE.DoubleSide });
+const sandMat = new WornMaterial({ color: 0x8e7554, flatShading: true });
 const cube = new THREE.BoxGeometry();
 const mastGeometry = new THREE.CylinderGeometry(0.19, 0.28, 1, 7);
 const moundGeometry = new THREE.IcosahedronGeometry(1, 0);
 const hoodGeometry = new THREE.SphereGeometry(0.19, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
 const scarfGeometry = new THREE.CylinderGeometry(0.14, 0.19, 0.14, 8);
-const wrapMat = new THREE.MeshLambertMaterial({ color: 0x716049 });
-const elderMat = new THREE.MeshLambertMaterial({ color: 0x9a9387 });
+const wrapMat = new WornMaterial({ color: 0x716049 });
+const elderMat = new WornMaterial({ color: 0x9a9387 });
 
 const DIALOGUE = [
   ['Nahla', false, 'My throat tastes of sand. The last storm buried the well before we could draw water.',
