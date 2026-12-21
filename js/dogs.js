@@ -1,6 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, damp, rand, pick, rayCapsuleT, raySphereT } from './util.js';
-import { bbModels } from './model-pack.js';
+import { cloneBbModel } from './model-pack.js';
 
 // =====================================================================================
 //  Infected zombie dogs: desert packs. Fast, low health. They circle the player and dart in
@@ -50,17 +50,10 @@ const eyeMat = new THREE.MeshBasicMaterial({ color: 0xc8ff40 });
 const sore = mat(0x4a6a1a, 0x0a2000), raw = mat(0x6a1a14);
 
 function buildDog() {
-  const asset = bbModels.dog;
-  if (asset?.group) {
+  const model = cloneBbModel('dog', { castShadow: true });
+  if (model) {
     // Clone hierarchy only so geometry, MeshLambertMaterial, and textures stay shared across packs.
     const root = new THREE.Group();
-    const model = asset.group.clone(true);
-    model.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = false;
-      }
-    });
     root.add(model);
     const body = model.getObjectByName('body');
     const head = model.getObjectByName('head');

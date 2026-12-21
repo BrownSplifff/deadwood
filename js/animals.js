@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { hash2, clamp, rayCapsuleT } from './util.js';
 import { buildCamel } from './npcs.js';
-import { bbModels } from './model-pack.js';
+import { bbModels, cloneBbModel } from './model-pack.js';
 
 export const SPECIES = {
   horse: { hp: 120, walk: 8, run: 18, radius: 0.83, eye: 2.25, jump: true },
@@ -29,19 +29,13 @@ function part(parent, mat, x, y, z, sx, sy, sz) {
 }
 function horse(color) {
   const asset = bbModels.horse;
-  if (asset?.group && asset.materials?.[0]) {
+  const model = asset?.materials?.[0] ? cloneBbModel('horse', { castShadow: (o) => o.name === 'body_mesh' }) : null;
+  if (model) {
     // Share geometry and 128x128 atlas; clone one lightweight material per horse for breed/infection tinting.
     const root = new THREE.Group();
-    const model = asset.group.clone(true);
     const coat = asset.materials[0].clone();
     coat.color.setHex(color);
-    model.traverse((o) => {
-      if (o.isMesh) {
-        o.material = coat;
-        o.castShadow = o.name === 'body_mesh';
-        o.receiveShadow = false;
-      }
-    });
+    model.traverse((o) => { if (o.isMesh) o.material = coat; });
     root.add(model);
     const body = model.getObjectByName('body');
     const neck = model.getObjectByName('neck');
@@ -82,16 +76,10 @@ function horse(color) {
 }
 function camel() {
   const asset = bbModels.camel;
-  if (asset?.group && asset.materials?.[0]) {
+  const model = asset?.materials?.[0] ? cloneBbModel('camel', { castShadow: (o) => o.name === 'body_mesh' }) : null;
+  if (model) {
     // Share geometry, material, and 128x128 atlas across every spawned camel.
     const root = new THREE.Group();
-    const model = asset.group.clone(true);
-    model.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = o.name === 'body_mesh';
-        o.receiveShadow = false;
-      }
-    });
     root.add(model);
     const body = model.getObjectByName('body');
     const neck = model.getObjectByName('neck');
