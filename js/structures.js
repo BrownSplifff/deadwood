@@ -2,6 +2,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, smoothstep, mulberry32, mergeGeos, mergeUV } from './util.js';
 import { desertWeight } from './biomes.js';
 import { planGrove, dressCamp } from './cult-grove.js';
+import { cloneBbModel } from './model-pack.js';
 
 // =====================================================================================
 //  Desert structures: the Great Pyramid (maze dungeon + boss chamber), small pyramids,
@@ -678,15 +679,21 @@ export function createDesert(ctx) {
       flame.userData = {ph:x*7+z,candle:true};
       g.add(flame); flames.push(flame);
     }
-    // ritual stone slab with a skull
-    parts.push({ geo: new THREE.BoxGeometry(2.2, 0.7, 1.1).translate(0, 0.35, -6.4), color: 0x5a5248 }, { geo: new THREE.SphereGeometry(0.2, 7, 5).translate(0, 0.85, -6.4), color: 0xd8d0b8 });
-    box(2.38, .11, 1.22, 0, .69, -6.4, ash);
-    box(.82, .025, 1.24, 0, .758, -6.4, wine);
-    box(.82, .59, .04, 0, .47, -5.77, wine);
-    box(.84, .045, .05, 0, .19, -5.77, brass);
-    box(.23, .09, .16, 0, .805, -6.25, ivory);
+    // ritual stone slab with a skull (Blockbench landmark w/ procedural fallback for Node)
+    const altar = cloneBbModel('ritual_altar', { castShadow: (o) => !o.material?.emissiveMap });
+    if (altar) {
+      altar.position.set(0, 0, -6.4);
+      g.add(altar);
+    } else {
+      parts.push({ geo: new THREE.BoxGeometry(2.2, 0.7, 1.1).translate(0, 0.35, -6.4), color: 0x5a5248 }, { geo: new THREE.SphereGeometry(0.2, 7, 5).translate(0, 0.85, -6.4), color: 0xd8d0b8 });
+      box(2.38, .11, 1.22, 0, .69, -6.4, ash);
+      box(.82, .025, 1.24, 0, .758, -6.4, wine);
+      box(.82, .59, .04, 0, .47, -5.77, wine);
+      box(.84, .045, .05, 0, .19, -5.77, brass);
+      box(.23, .09, .16, 0, .805, -6.25, ivory);
+      for (const side of [-1, 1]) add(new THREE.SphereGeometry(.058, 6, 4).translate(.081 * side, .90, -6.24), 0x190f13);
+    }
     for (const side of [-1, 1]) {
-      add(new THREE.SphereGeometry(.058, 6, 4).translate(.081 * side, .90, -6.24), 0x190f13);
       for (let i = 0; i < 3; i++) {
         const x = side * (.59 + .19 * i), z = -6.5 + (i % 2) * .26, h = [.32, .19, .42][i];
         candle(x,.75,z,h);
