@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
-import { bbModels } from './model-pack.js';
+import { bbModels, cloneBbModel } from './model-pack.js';
 
 const column = new THREE.CylinderGeometry(0.43, 0.72, 3.6, 5).translate(0, 1.9, 0);
 const base = new THREE.CylinderGeometry(1.34, 1.52, 0.24, 7);
@@ -61,17 +61,11 @@ export class Waystones {
       if (!p.root) {
         p.root = new THREE.Group(); p.root.position.set(p.x, p.y, p.z);
         const asset = bbModels.waystone;
-        if (asset?.group && asset.materials?.length >= 2) {
+        const model = asset?.materials?.length >= 2 ? cloneBbModel('waystone', { castShadow: (o) => o.name === 'monolith_mesh' }) : null;
+        if (model) {
           // Share cached geometry and 128x128 atlases; clone only emissive material per waystone.
-          const model = asset.group.clone(true);
           const emisMat = asset.materials[1].clone();
-          model.traverse((o) => {
-            if (!o.isMesh) return;
-            if (o.material === asset.materials[1]) o.material = emisMat;
-            o.castShadow = o.name === 'monolith_mesh';
-            o.receiveShadow = false;
-            o.userData.shared = true;
-          });
+          model.traverse((o) => { if (o.isMesh && o.material === asset.materials[1]) o.material = emisMat; });
           p.root.add(model);
           p.emisMat = emisMat;
           p.crystal = model.getObjectByName('crystal');

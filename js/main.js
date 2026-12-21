@@ -59,7 +59,7 @@ scene.add(camera);
 const audio = new GameAudio();
 const ultimates = ultimateEffects(scene, audio);
 audio.setVolume(settings.vol);
-import { loadModels, bbModels } from './model-pack.js';
+import { loadModels, cloneBbModel } from './model-pack.js';
 await Promise.all([loadModels(), ultimates.warmup(renderer, camera)]);
 const world = createWorld(scene);
 audio.setFire(world.firePos);
@@ -501,18 +501,10 @@ function glowFor(type) { return glowCache[type] || (glowCache[type] = new THREE.
 const SUP_MODEL = { ammo: 'ammo_box', med: 'medkit', battery: 'battery', canned: 'canned', water: 'water', grain: 'grain' };
 function addSupply(type, x, z, y, meta) {
   const S = SUP[type] || SUP.ammo, g = new THREE.Group();
-  const bbName = SUP_MODEL[type];
-  const asset = bbName ? bbModels[bbName] : null;
-  if (asset?.group) {
+  const model = cloneBbModel(SUP_MODEL[type]);
+  if (model) {
     // Share cached geometry, materials, and 64x64 atlases; skip shadow cost on ground pickups.
-    const model = asset.group.clone(true);
     model.position.y = -0.11;
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = false;
-      o.receiveShadow = false;
-      o.userData.shared = true;
-    });
     g.add(model);
   } else if (!SUP[type]) itemMesh(type, g);
   else if (type === 'battery') {

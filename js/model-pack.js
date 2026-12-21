@@ -475,6 +475,21 @@ export async function loadBlockbenchModel(name, opts = {}) {
   return asset;
 }
 
+export function cloneBbModel(name, { castShadow = false, receiveShadow = false, noShadow = false } = {}) {
+  const asset = name ? bbModels[name] : null;
+  if (!asset?.group) return null;
+  const model = asset.group.clone(true);
+  const castFn = typeof castShadow === 'function' ? castShadow : null;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = castFn ? !!castFn(o) : !!castShadow;
+    o.receiveShadow = !!receiveShadow;
+    o.userData.shared = true;
+    if (noShadow) o.userData.noShadow = true;
+  });
+  return model;
+}
+
 export function disposeModelAsset(asset) {
   if (!asset) return;
   const geos = new Set();
