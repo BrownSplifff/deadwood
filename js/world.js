@@ -795,6 +795,8 @@ export function createWorld(scene) {
   };
   const pineMesh = firstBBMesh('pine'), deadMesh = firstBBMesh('dead_tree'), twistedMesh = firstBBMesh('twisted_tree');
   const thornMesh = firstBBMesh('thorn_bush'), fernMesh = firstBBMesh('fern'), fungalMesh = firstBBMesh('fungal_cluster'), grassMesh = firstBBMesh('dry_grass');
+  const lanternBodyMesh = bbModels.lantern_post?.parts?.lantern_body ?? null;
+  const lanternGlassMesh = bbModels.lantern_post?.parts?.lantern_glass ?? null;
   const pineMat = pineMesh?.material ?? null;
   const deadMat = deadMesh?.material ?? null;
   const twistedMat = twistedMesh?.material ?? null;
@@ -802,11 +804,13 @@ export function createWorld(scene) {
   const fernMat = fernMesh?.material ?? null;
   const fungalMat = fungalMesh?.material ?? null;
   const grassMat = grassMesh?.material ?? null;
+  const lanternBodyMat = lanternBodyMesh?.material ?? null;
+  const lanternGlassMat = lanternGlassMesh?.material ?? null;
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
     groundMat.specular.setScalar(0.018 + wet * 0.065);
     vcMat.color.setScalar(1 - wet * 0.17);
-    for (const m of [pineMat, deadMat, twistedMat, thornMat, fernMat, fungalMat, grassMat]) if (m) m.color.setScalar(1 - wet * 0.17);
+    for (const m of [pineMat, deadMat, twistedMat, thornMat, fernMat, fungalMat, grassMat, lanternBodyMat]) if (m) m.color.setScalar(1 - wet * 0.17);
   };
   const treeGeo = pineMesh?.geometry ?? models.pine ?? (() => {
     const parts = [{ geo: new THREE.CylinderGeometry(0.17, 0.32, 3.2, 6).translate(0, 1.6, 0), color: 0x3a281a }];
@@ -1546,7 +1550,22 @@ export function createWorld(scene) {
     add(inst(logGeo, vcMat, D.logs, (l) => { p4.set(l.x, hgt(l.x, l.z) + 0.28 * (l.size ?? 1), l.z); q4.setFromAxisAngle(UP, l.a); s4.setScalar(l.size ?? 1); m4.compose(p4, q4, s4); return true; }));
     add(inst(reedGeo, vcMat, D.reeds, (r) => { p4.set(r.x, hgt(r.x, r.z), r.z); q4.setFromAxisAngle(UP, r.a); s4.set(r.s, r.s, r.s); m4.compose(p4, q4, s4); return true; }, false));
     add(inst(decalGeo, bloodMat, D.blood, (b) => { p4.set(b.x, (b.y ?? hgt(b.x, b.z)) + 0.04, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s, 1, b.s); m4.compose(p4, q4, s4); return true; }, false));
-    add(inst(lanternGeo, vcMat, D.lanterns, (l) => { p4.set(l.x, hgt(l.x, l.z) - 0.05, l.z); q4.setFromAxisAngle(UP, l.a); s4.set(1, 1, 1); m4.compose(p4, q4, s4); if (l.lit) c4.setRGB(1.6, 1.15, 0.55); else c4.setRGB(0.25, 0.22, 0.2); l.__c = 1; return true; }, false));
+    if (lanternBodyMesh && D.lanterns.length) {
+      const litL = D.lanterns.filter((l) => l.lit);
+      const unlitL = D.lanterns.filter((l) => !l.lit);
+      const placeLantern = (l, litTint) => {
+        p4.set(l.x, hgt(l.x, l.z) - 0.05, l.z); q4.setFromAxisAngle(UP, l.a); s4.set(1, 1, 1); m4.compose(p4, q4, s4);
+        if (litTint !== undefined) { c4.setScalar(litTint); l.__c = 1; } else delete l.__c;
+        return true;
+      };
+      if (litL.length) {
+        add(inst(lanternBodyMesh.geometry, lanternBodyMat, litL, (l) => placeLantern(l, 1.0), false));
+        if (lanternGlassMesh) add(inst(lanternGlassMesh.geometry, lanternGlassMat, litL, (l) => placeLantern(l), false));
+      }
+      if (unlitL.length) add(inst(lanternBodyMesh.geometry, lanternBodyMat, unlitL, (l) => placeLantern(l, 0.36), false));
+    } else {
+      add(inst(lanternGeo, vcMat, D.lanterns, (l) => { p4.set(l.x, hgt(l.x, l.z) - 0.05, l.z); q4.setFromAxisAngle(UP, l.a); s4.set(1, 1, 1); m4.compose(p4, q4, s4); if (l.lit) c4.setRGB(1.6, 1.15, 0.55); else c4.setRGB(0.25, 0.22, 0.2); l.__c = 1; return true; }, false));
+    }
     for (const l of D.lanterns) if (l.lit) {
       const sp = new THREE.Sprite(lanternGlowMat); sp.scale.set(1.5, 1.5, 1);
       sp.position.set(l.x + Math.cos(l.a) * 0.38, hgt(l.x, l.z) + 1.55, l.z - Math.sin(l.a) * 0.38);

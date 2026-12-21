@@ -2,6 +2,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, smoothstep, mulberry32, mergeGeos, mergeUV } from './util.js';
 import { desertWeight } from './biomes.js';
 import { planGrove, dressCamp } from './cult-grove.js';
+import { cloneBbModel } from './model-pack.js';
 
 // =====================================================================================
 //  Desert structures: the Great Pyramid (maze dungeon + boss chamber), small pyramids,
@@ -519,8 +520,16 @@ export function createDesert(ctx) {
   }
   function propMesh(p, F) {
     if (p.type === 'pillar') { const m = new THREE.Mesh(cylUV(p.r, p.h, 12, 5), M.carved); m.position.set(p.lx, F + p.h / 2, p.lz); m.castShadow = true; m.userData.own = true; return m; }
-    if (p.type === 'statue') { const m = new THREE.Mesh(statueGeo(), M.vc); m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.scale.setScalar(p.s || 1.25); m.castShadow = true; m.userData.own = true; return m; }
-    if (p.type === 'sarc') { const m = new THREE.Mesh(sarcGeo(), M.vc); m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.userData.own = true; return m; }
+    if (p.type === 'statue') {
+      const m = cloneBbModel('pyramid_statue', { castShadow: (o) => !o.material?.emissiveMap });
+      if (m) { m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.scale.setScalar(p.s || 1.25); return m; }
+      const fb = new THREE.Mesh(statueGeo(), M.vc); fb.position.set(p.lx, F, p.lz); fb.rotation.y = p.ry || 0; fb.scale.setScalar(p.s || 1.25); fb.castShadow = true; fb.userData.own = true; return fb;
+    }
+    if (p.type === 'sarc') {
+      const m = cloneBbModel('sarcophagus', { castShadow: (o) => !o.material?.emissiveMap });
+      if (m) { m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; return m; }
+      const fb = new THREE.Mesh(sarcGeo(), M.vc); fb.position.set(p.lx, F, p.lz); fb.rotation.y = p.ry || 0; fb.userData.own = true; return fb;
+    }
     if (p.type === 'throne') {
       const m = new THREE.Mesh(mergeUV([boxUV(6, 1, 6, 4).translate(0, 0.5, 0), boxUV(4.6, 1, 4.6, 4).translate(0, 1.5, 0), boxUV(3.6, 0.8, 3, 3).translate(0, 2.4, 0), boxUV(3.6, 5.5, 0.8, 3).translate(0, 4.75, 1.4), boxUV(0.6, 1.6, 3, 3).translate(1.6, 3.2, 0), boxUV(0.6, 1.6, 3, 3).translate(-1.6, 3.2, 0)]), M.carved);
       m.rotation.y = 3 * Math.PI / 4; m.scale.setScalar(G.throneScale); m.position.set(p.lx, F, p.lz); m.userData.own = true; return m;
@@ -641,17 +650,25 @@ export function createDesert(ctx) {
     }
     for (const s of cp.stones) {
       const x = s.x - cp.x, z = s.z - cp.z, a = Math.atan2(-x, -z);
-      box(.9, s.h, .6, x, s.h / 2 - .1, z, 0x645859, a);
-      box(1.08, .32, .85, x, .16, z, ash, a);
-      for (const y of [.44, s.h - .24]) box(.96, .09, .66, x, y, z, brass, a);
-      add(new THREE.ConeGeometry(.68, .59, 4).rotateY(a + Math.PI / 4).translate(x, s.h + .17, z), ash);
-      // Inset red panels with a golden eye and vertical stem.
-      const panel = (geo, color) => add(geo.rotateY(a).translate(x, s.h * .53, z), color);
-      panel(new THREE.BoxGeometry(.63, 1.25, .04).translate(0, 0, .306), wine);
-      panel(new THREE.TorusGeometry(.2, .032, 4, 12).scale(1, .75, 1).translate(0, .21, .35), brass);
-      panel(new THREE.OctahedronGeometry(.104).scale(.68, 1, .65).translate(0, .21, .36), ivory);
-      panel(new THREE.BoxGeometry(.048, .49, .04).translate(0, -.19, .35), brass);
-      panel(new THREE.BoxGeometry(.27, .04, .04).translate(0, -.14, .35), brass);
+      const stone = cloneBbModel('standing_stone', { castShadow: (o) => !o.material?.emissiveMap });
+      if (stone) {
+        stone.position.set(x, 0, z);
+        stone.rotation.y = a;
+        stone.scale.set(1, (s.h + 0.465) / 3.0, 1);
+        g.add(stone);
+      } else {
+        box(.9, s.h, .6, x, s.h / 2 - .1, z, 0x645859, a);
+        box(1.08, .32, .85, x, .16, z, ash, a);
+        for (const y of [.44, s.h - .24]) box(.96, .09, .66, x, y, z, brass, a);
+        add(new THREE.ConeGeometry(.68, .59, 4).rotateY(a + Math.PI / 4).translate(x, s.h + .17, z), ash);
+        // Inset red panels with a golden eye and vertical stem.
+        const panel = (geo, color) => add(geo.rotateY(a).translate(x, s.h * .53, z), color);
+        panel(new THREE.BoxGeometry(.63, 1.25, .04).translate(0, 0, .306), wine);
+        panel(new THREE.TorusGeometry(.2, .032, 4, 12).scale(1, .75, 1).translate(0, .21, .35), brass);
+        panel(new THREE.OctahedronGeometry(.104).scale(.68, 1, .65).translate(0, .21, .36), ivory);
+        panel(new THREE.BoxGeometry(.048, .49, .04).translate(0, -.19, .35), brass);
+        panel(new THREE.BoxGeometry(.27, .04, .04).translate(0, -.14, .35), brass);
+      }
     }
     for (const t of cp.tents) {
       const x = t.x - cp.x, z = t.z - cp.z;
@@ -678,15 +695,21 @@ export function createDesert(ctx) {
       flame.userData = {ph:x*7+z,candle:true};
       g.add(flame); flames.push(flame);
     }
-    // ritual stone slab with a skull
-    parts.push({ geo: new THREE.BoxGeometry(2.2, 0.7, 1.1).translate(0, 0.35, -6.4), color: 0x5a5248 }, { geo: new THREE.SphereGeometry(0.2, 7, 5).translate(0, 0.85, -6.4), color: 0xd8d0b8 });
-    box(2.38, .11, 1.22, 0, .69, -6.4, ash);
-    box(.82, .025, 1.24, 0, .758, -6.4, wine);
-    box(.82, .59, .04, 0, .47, -5.77, wine);
-    box(.84, .045, .05, 0, .19, -5.77, brass);
-    box(.23, .09, .16, 0, .805, -6.25, ivory);
+    // ritual stone slab with a skull (Blockbench landmark w/ procedural fallback for Node)
+    const altar = cloneBbModel('ritual_altar', { castShadow: (o) => !o.material?.emissiveMap });
+    if (altar) {
+      altar.position.set(0, 0, -6.4);
+      g.add(altar);
+    } else {
+      parts.push({ geo: new THREE.BoxGeometry(2.2, 0.7, 1.1).translate(0, 0.35, -6.4), color: 0x5a5248 }, { geo: new THREE.SphereGeometry(0.2, 7, 5).translate(0, 0.85, -6.4), color: 0xd8d0b8 });
+      box(2.38, .11, 1.22, 0, .69, -6.4, ash);
+      box(.82, .025, 1.24, 0, .758, -6.4, wine);
+      box(.82, .59, .04, 0, .47, -5.77, wine);
+      box(.84, .045, .05, 0, .19, -5.77, brass);
+      box(.23, .09, .16, 0, .805, -6.25, ivory);
+      for (const side of [-1, 1]) add(new THREE.SphereGeometry(.058, 6, 4).translate(.081 * side, .90, -6.24), 0x190f13);
+    }
     for (const side of [-1, 1]) {
-      add(new THREE.SphereGeometry(.058, 6, 4).translate(.081 * side, .90, -6.24), 0x190f13);
       for (let i = 0; i < 3; i++) {
         const x = side * (.59 + .19 * i), z = -6.5 + (i % 2) * .26, h = [.32, .19, .42][i];
         candle(x,.75,z,h);

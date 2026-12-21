@@ -589,6 +589,38 @@ for (const [name, maxBytes, maxTris, minH, maxH] of [
   });
 }
 
+for (const [name, maxBytes, maxTris, minH, maxH] of [
+  ['ritual_altar', 46080, 350, 0.9, 1.3],
+  ['sarcophagus', 43008, 320, 1.1, 1.45],
+  ['pyramid_statue', 43008, 320, 3.8, 4.4],
+  ['standing_stone', 32768, 220, 2.8, 3.2],
+  ['lantern_post', 35840, 260, 1.9, 2.15],
+]) {
+  test(`${name}.glb decodes within low-end landmark budget`, async () => {
+    const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
+    assert.ok(file.byteLength <= maxBytes, `${name}.glb too large: ${file.byteLength} bytes`);
+    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+    const asset = decodeBlockbenchModel(bytes, { name, preserveGroups: false, pixelArt: true });
+    assert.ok(asset.stats.triangles <= maxTris, `${name} too many tris: ${asset.stats.triangles}`);
+    assert.ok(asset.stats.drawCalls <= 2, `${name} too many draw calls: ${asset.stats.drawCalls}`);
+    assert.ok(asset.materials.length <= 2, `${name} too many materials: ${asset.materials.length}`);
+    assert.equal(asset.textures.length, 2, `${name} expected 2 textures (base + emissive), got ${asset.textures.length}`);
+    for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+      assert.ok(Number.isFinite(v), 'non-finite bound');
+    }
+    assert.ok(Math.abs(asset.stats.minY) < 0.05, `${name} base should rest near Y=0, got minY=${asset.stats.minY}`);
+    assert.ok(asset.stats.size[1] >= minH && asset.stats.size[1] <= maxH, `${name} unexpected height ${asset.stats.size[1]}`);
+    if (name === 'lantern_post') {
+      assert.ok(asset.parts.lantern_body && asset.parts.lantern_glass, 'lantern_post missing lantern_body/lantern_glass parts for lit/unlit instancing');
+      const gBox = new THREE.Box3().setFromObject(asset.parts.lantern_glass);
+      const center = gBox.getCenter(new THREE.Vector3());
+      assert.ok(Math.abs(center.x - 0.38) < 0.02 && Math.abs(center.y - 1.6) < 0.02 && Math.abs(center.z) < 0.02,
+        `lantern_glass center ${center.toArray()} drifted from (0.38, 1.60, 0)`);
+    }
+    disposeModelAsset(asset);
+  });
+}
+
 test('all Blockbench GLB models embed non-blank PNG textures', async () => {
   for (const name of bbModelNames) {
     const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
