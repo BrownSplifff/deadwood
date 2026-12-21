@@ -1,6 +1,8 @@
 import { replicas } from './replicas.js';
 import { SWORD, buildSword, swordPose } from './sword.js';
 import { bbModels } from './model-pack.js';
+import { expAlpha, lerpAngle, smoothPos, updateRttStats } from './net-smooth.js';
+import { isConsoleOpen } from './dev-console.js';
 import * as THREE from '../lib/three.module.min.js';
 
 export const SURVIVORS = {
@@ -224,14 +226,24 @@ export function setupMultiplayer(context) {
     showLog();
     if (reading) log.scrollTop = offset;
   }
+  function sendDelayed(targetRoom, type, payload) {
+    const lag = Math.max(0, Math.round(G.simLag || 0));
+    if (!lag) {
+      targetRoom.send(type, payload);
+      return;
+    }
+    setTimeout(() => {
+      if (connected && room === targetRoom) targetRoom.send(type, payload);
+    }, lag);
+  }
   function action(kind, extra = {}) {
-    if (connected && G.online && !G.waiting) room.send('action', { kind, ...extra });
+    if (connected && G.online && !G.waiting) sendDelayed(room, 'action', { kind, ...extra });
   }
   const reviveNear = () => [...peers.values()].some((p) => p.down && player.pos.distanceTo(p.target) < 3);
   addEventListener(
     'keydown',
     (e) => {
-      if (!G.online || G.mode !== 'playing') return;
+      if (!G.online || G.mode !== 'playing' || isConsoleOpen()) return;
       if (G.chat || e.code === 'Enter' || e.code === 'KeyY') {
         e.stopImmediatePropagation();
         if (!G.chat) {
@@ -574,24 +586,32 @@ export function setupMultiplayer(context) {
     connected = true;
     el('code').textContent = joined.roomId;
     joined.onMessage('roster', (data) => {
-      if (room === joined) render(data);
+      if (room === joined) {
+        G.serverDev = !!data.dev;
+        render(data);
+      }
     });
     joined.onMessage('frame', (data) => {
-      if (G.online && room === joined) {
-        for (const { kind, id, cast } of data.entities) {
-          if (kind !== 'player' || !cast || castTimes.get(id) === cast.start) continue;
-          castTimes.set(id, cast.start);
-          context.ultimates.play(cast, Math.max(0, data.seconds - cast.start));
+      const applyFrame = () => {
+        if (G.online && room === joined) {
+          for (const { kind, id, cast } of data.entities) {
+            if (kind !== 'player' || !cast || castTimes.get(id) === cast.start) continue;
+            castTimes.set(id, cast.start);
+            context.ultimates.play(cast, Math.max(0, data.seconds - cast.start));
+          }
+          state.frame(data, joined.sessionId, (p) => receive({ updates: [p] }), remove);
+          minimap.team = (roster?.players ?? [])
+            .filter(m => m.online && m.id !== joined.sessionId)
+            .sort((a, b) => a.slot - b.slot)
+            .flatMap(m => {
+              const member = state.team.find(p => p.id === m.id);
+              return member ? [{ ...member, name: m.name }] : [];
+            });
         }
-        state.frame(data, joined.sessionId, (p) => receive({ updates: [p] }), remove);
-        minimap.team = (roster?.players ?? [])
-          .filter(m => m.online && m.id !== joined.sessionId)
-          .sort((a, b) => a.slot - b.slot)
-          .flatMap(m => {
-            const member = state.team.find(p => p.id === m.id);
-            return member ? [{ ...member, name: m.name }] : [];
-          });
-      }
+      };
+      const lag = Math.max(0, Math.round(G.simLag || 0));
+      if (lag) setTimeout(applyFrame, lag);
+      else applyFrame();
     });
     joined.onMessage('hit', (data) => weapon.hooks.onHit(data, data.zone));
     joined.onMessage('notice', notice);
@@ -599,7 +619,11 @@ export function setupMultiplayer(context) {
       marker = { ...data, until: performance.now() + 8000 };
     });
     joined.onMessage('pong', (start) => {
-      G.ping = Math.round(performance.now() - start);
+      const rtt = Math.max(0, performance.now() - start);
+      const st = updateRttStats({ pingMs: G.pingSmooth ?? null, jitterMs: G.jitter ?? null }, rtt);
+      G.pingSmooth = st.pingMs;
+      G.ping = Math.round(st.pingMs);
+      G.jitter = Math.round(st.jitterMs);
     });
     joined.reconnection.enabled = false;
     joined.onLeave(async () => {
@@ -649,7 +673,7 @@ export function setupMultiplayer(context) {
       showLog();
     }
     if (connected) {
-      const active = G.mode === 'playing' && !G.chat && !G.waiting && !G.down;
+      const active = G.mode === 'playing' && !G.chat && !G.waiting && !G.down && !isConsoleOpen();
       const flags = [
         keys.KeyW,
         keys.KeyA,
@@ -662,9 +686,11 @@ export function setupMultiplayer(context) {
       ];
       const mask = active ? flags.reduce((n, v, i) => (v ? n | (1 << i) : n), 0) : 0;
       if (now - last >= 50 || (mask !== lastMask && now - last >= 20)) {
+        const dtSend = last > 0 ? Math.max(1, now - last) : 50;
+        G.sendHz = Math.round(1000 / dtSend);
         last = now;
         lastMask = mask;
-        room.send('input', {
+        sendDelayed(room, 'input', {
           mask,
           yaw: player.yaw,
           pitch: player.pitch,
@@ -702,7 +728,7 @@ export function setupMultiplayer(context) {
       const text = rows.join('\n');
       if (info.textContent !== text) info.textContent = text;
     }
-    const alpha = 1 - Math.exp(-15 * dt);
+    const alpha = expAlpha(15, dt);
     for (const peer of peers.values()) {
       const { group, legs, target, yaw, prop, sword } = peer;
       if (sword.visible) {
@@ -715,14 +741,12 @@ export function setupMultiplayer(context) {
       const stride = Math.min(0.55, group.position.distanceTo(target)) * Math.sin(now * 0.012);
       legs[0].rotation.x = stride;
       legs[1].rotation.x = -stride;
-      // Advance between 10 Hz snapshots, stopping after one missed interval.
       const step = Math.min(dt, 0.1 - peer.lead);
       peer.lead += step;
       target.x += peer.vx * step;
       target.z += peer.vz * step;
-      group.position.lerp(target, alpha);
-      const angle = yaw - group.rotation.y;
-      group.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
+      smoothPos(group.position, target, 15, dt, 8);
+      group.rotation.y = lerpAngle(group.rotation.y, yaw, alpha);
     }
     state.animate(dt, peers);
   }

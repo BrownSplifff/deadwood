@@ -250,7 +250,7 @@ export class Weapon {
       this.hooks.onHit(result, hit.zone, hit.z);
       return;
     }
-    if (!this.network) gun.mag--;
+    if (!this.network && !this.unlimitedAmmo) gun.mag--;
     this.shots++;
     this.cool = def.rate;
     this.kick = Math.min(1, this.kick + (def.id === 'sniper' ? 1 : 0.6));
@@ -330,23 +330,28 @@ export class Weapon {
       if (this.reloadT >= def.reload) {
         this.reloading = false;
         const take = Math.min(def.mag - gun.mag, gun.reserve);
-        if (!this.network) { gun.mag += take; gun.reserve -= take; }
+        if (!this.network) {
+          gun.mag += this.unlimitedAmmo ? (def.mag - gun.mag) : take;
+          if (!this.unlimitedAmmo) gun.reserve -= take;
+        }
       }
     }
     if (this.boltT) { this.boltT += dt; if (this.boltT > def.rate) this.boltT = 0; else if (this.boltT > 0.25 && !this.boltSnd) { this.boltSnd = true; this.audio.bolt(); } }
     if (!this.boltT) this.boltSnd = false;
     // shooting
-    const pressed = inp.firing && !this.trigger;
-    this.trigger = inp.firing;
-    // a semi-auto click made shortly before the gun is ready is buffered, not lost
+    const blocked = !!this.hooks.isBlocked?.();
+    const canAct = inp.canAct && !blocked;
+    const firing = inp.firing && !blocked;
+    const pressed = firing && !this.trigger;
+    this.trigger = firing;
     if (pressed && this.cool < 0.35) this.queued = true;
-    if (!inp.canAct || busy || this.reloading) this.queued = false;
-    if ((inp.firing || this.queued) && inp.canAct && !busy) {
-      if (def.melee || gun.mag > 0) {
-        if (this.cool <= 0 && !this.reloading && !inp.sprinting && (def.auto ? inp.firing : this.queued)) { this.queued = false; this.fire(); }
+    if (!canAct || busy || this.reloading) this.queued = false;
+    if ((firing || this.queued) && canAct && !busy) {
+      if (def.melee || this.unlimitedAmmo || gun.mag > 0) {
+        if (this.cool <= 0 && !this.reloading && !inp.sprinting && (def.auto ? firing : this.queued)) { this.queued = false; this.fire(); }
       } else if (!this.dry && !this.reloading && pressed) { this.audio.empty(); this.dry = true; this.cool = 0.25; this.queued = false; }
     }
-    if (!inp.firing) this.dry = false;
+    if (!firing) this.dry = false;
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) { for (const g of this.guns) g.flash.visible = false; this.flashLight.intensity = 0; } }
     if (this.muzzleT > 0) { this.muzzleT -= dt; if (this.muzzleT <= 0) this.muzzleLight.intensity = 0; }
     this.kick = damp(this.kick, 0, def.id === 'sniper' ? 8 : 16, dt);

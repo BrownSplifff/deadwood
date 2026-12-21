@@ -150,6 +150,7 @@ class Expedition extends Room {
       capacity: this.maxClients,
       started: this.started,
       initialized: this.initialized,
+      dev: process.env.DEADWOOD_DEV === '1',
       ...this.settings,
     });
   }
