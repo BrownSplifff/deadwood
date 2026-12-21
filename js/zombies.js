@@ -254,7 +254,7 @@ export function makeHangedBody(ropeLen) {
   return g;
 }
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 
 export class Zombies {
   constructor(scene, world, audio, fx) {
@@ -394,13 +394,18 @@ export class Zombies {
   }
 
   /** nearest zombie hit by ray (o,d Vector3s, d unit). returns {z,t,zone} or null */
-  rayHit(o, d, maxT) {
+  rayHit(o, d, maxT, posLookup) {
     let best = null;
     for (const e of this.list) {
       if (e.dead || !e.parts.root.visible) continue;
       const S = e.parts.root.scale.y;
-      // broad phase
-      const cx = e.x - o.x, cy = e.y + 0.9 * S - o.y, cz = e.z - o.z;
+      const rp = posLookup ? posLookup(e) : null;
+      const sx = rp ? e.x - rp.x : 0;
+      const sy = rp ? e.y - rp.y : 0;
+      const sz = rp ? e.z - rp.z : 0;
+      const rox = o.x + sx, roy = o.y + sy, roz = o.z + sz;
+      const ro = rp ? _d.set(rox, roy, roz) : o;
+      const cx = e.x - rox, cy = e.y + 0.9 * S - roy, cz = e.z - roz;
       const tp = cx * d.x + cy * d.y + cz * d.z;
       if (tp < -2.5 || tp > maxT + 2.5) continue;
       if (cx * cx + cy * cy + cz * cz - tp * tp > (2.3 * S) * (2.3 * S)) continue;
@@ -408,20 +413,20 @@ export class Zombies {
       let bt = Infinity, zone = null;
       const test = (t, z) => { if (t >= 0 && t < bt) { bt = t; zone = z; } };
       P.headP.localToWorld(_a.set(0, 0.15, 0));
-      test(raySphereT(o.x, o.y, o.z, d.x, d.y, d.z, _a.x, _a.y, _a.z, (e.brute ? 0.2 : 0.165) * S), 'head');
+      test(raySphereT(rox, roy, roz, d.x, d.y, d.z, _a.x, _a.y, _a.z, (e.brute ? 0.2 : 0.165) * S), 'head');
       P.hips.localToWorld(_a.set(0, 0, 0)); P.torso.localToWorld(_b.set(0, 0.52, 0));
-      test(rayCapsuleT(o, d, _a, _b, (e.brute ? 0.4 : 0.21) * S), 'body');
+      test(rayCapsuleT(ro, d, _a, _b, (e.brute ? 0.4 : 0.21) * S), 'body');
       for (const side of ['armL', 'armR']) {
         const L = P[side];
         L.sh.localToWorld(_a.set(0, 0, 0)); L.el.localToWorld(_b.set(0, 0, 0));
-        test(rayCapsuleT(o, d, _a, _b, 0.075 * S * (e.brute ? 1.5 : 1)), side);
-        if (L.el.visible) { L.el.localToWorld(_c.set(0, -0.42, 0)); test(rayCapsuleT(o, d, _b, _c, 0.07 * S * (e.brute ? 1.5 : 1)), side); }
+        test(rayCapsuleT(ro, d, _a, _b, 0.075 * S * (e.brute ? 1.5 : 1)), side);
+        if (L.el.visible) { L.el.localToWorld(_c.set(0, -0.42, 0)); test(rayCapsuleT(ro, d, _b, _c, 0.07 * S * (e.brute ? 1.5 : 1)), side); }
       }
       for (const side of ['legL', 'legR']) {
         const L = P[side];
         L.hp.localToWorld(_a.set(0, 0, 0)); L.kn.localToWorld(_b.set(0, 0, 0));
-        test(rayCapsuleT(o, d, _a, _b, 0.095 * S * (e.brute ? 1.4 : 1)), side);
-        if (L.kn.visible) { L.kn.localToWorld(_c.set(0, -0.47, 0)); test(rayCapsuleT(o, d, _b, _c, 0.08 * S * (e.brute ? 1.4 : 1)), side); }
+        test(rayCapsuleT(ro, d, _a, _b, 0.095 * S * (e.brute ? 1.4 : 1)), side);
+        if (L.kn.visible) { L.kn.localToWorld(_c.set(0, -0.47, 0)); test(rayCapsuleT(ro, d, _b, _c, 0.08 * S * (e.brute ? 1.4 : 1)), side); }
       }
       if (zone && bt < maxT && (!best || bt < best.t)) best = { z: e, t: bt, zone };
     }

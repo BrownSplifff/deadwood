@@ -37,7 +37,7 @@ const QUALITY = {
   medium: { pr: 1,    shadows: 1024, treeFrac: 0.75, lodNear: 38, grassDensity: 2, grassRadius: 34, fog: 78, maxZ: 5, ambient: 2, zShadow: false, particles: 250, mist: 16 },
   high:   { pr: Math.min(dpr, 1.5), shadows: 2048, treeFrac: 1, lodNear: 54, grassDensity: 3, grassRadius: 46, fog: 102, maxZ: 7, ambient: 2, zShadow: true, particles: 320, mist: 26 },
 };
-const settings = { sens: 1, vol: 0.8, quality: 'medium' };
+const settings = { sens: 1, vol: 0.8, quality: 'medium', showPerf: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('deadwood-settings') || '{}')); } catch (e) { /* ignore */ }
 if (!QUALITY[settings.quality]) settings.quality = 'medium';
 const saveSettings = () => { try { localStorage.setItem('deadwood-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
@@ -198,10 +198,19 @@ function syncSettingsUI() {
   document.querySelectorAll('.set-sens').forEach((i) => { i.value = settings.sens; i.nextElementSibling.textContent = (+settings.sens).toFixed(2); });
   document.querySelectorAll('.set-vol').forEach((i) => { i.value = settings.vol; i.nextElementSibling.textContent = Math.round(settings.vol * 100) + '%'; });
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.q === settings.quality));
+  document.querySelectorAll('.set-perf').forEach((c) => { c.checked = !!settings.showPerf; });
 }
 document.addEventListener('input', (e) => {
   if (e.target.classList.contains('set-sens')) { settings.sens = +e.target.value; syncSettingsUI(); saveSettings(); }
   if (e.target.classList.contains('set-vol')) { settings.vol = +e.target.value; audio.setVolume(settings.vol); syncSettingsUI(); saveSettings(); }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.classList.contains('set-perf')) {
+    settings.showPerf = !!e.target.checked;
+    devConsole?.setPerfHud(settings.showPerf);
+    syncSettingsUI();
+    saveSettings();
+  }
 });
 document.addEventListener('click', (e) => {
   const test = e.target.closest('.test-audio');
@@ -1518,7 +1527,7 @@ devConsole = createDevConsole({
     return 'Equipped ' + label;
   },
   giveAll: (count) => {
-    for (const k of ['ammo', 'med', 'battery', 'canned', 'water']) inventory.add(k, Math.min(count, ITEMS[k].stack));
+    for (const k of ['ammo', 'med', 'battery', 'canned', 'water', 'grain']) inventory.add(k, Math.min(count, ITEMS[k].stack));
     for (const g of weapon.guns) {
       if (!g.def.melee) {
         g.mag = g.def.mag;
@@ -1602,6 +1611,7 @@ devConsole = createDevConsole({
     biome: G.biome,
   }),
 });
+devConsole.setPerfHud(settings.showPerf);
 campaign.refresh();
 resetGame();
 showScreen('menu'); showHud(false);

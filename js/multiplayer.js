@@ -618,6 +618,9 @@ export function setupMultiplayer(context) {
     joined.onMessage('marker', (data) => {
       marker = { ...data, until: performance.now() + 8000 };
     });
+    joined.onMessage('srvping', (pid) => {
+      if (room === joined && Number.isInteger(pid)) joined.send('srvpong', pid);
+    });
     joined.onMessage('pong', (start) => {
       const rtt = Math.max(0, performance.now() - start);
       const st = updateRttStats({ pingMs: G.pingSmooth ?? null, jitterMs: G.jitter ?? null }, rtt);

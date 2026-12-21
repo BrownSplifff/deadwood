@@ -7,6 +7,8 @@ export const DEV_COMMANDS = {
   stamina: 'stamina [on|off]',
   ammo: 'ammo [on|off]',
   heal: 'heal',
+  kit: 'kit',
+  boss: 'boss',
   give: 'give <item|all> [count]',
   tp: 'tp <forest|desert|pyramid|wasteland|cult|spawn> | tp <x> <z>',
   time: 'time <day|night|dawn|dusk|0..24|reset>',
@@ -44,6 +46,7 @@ export function createConsoleState() {
     fly: false,
     speed: 1,
     timeOverride: null,
+    perfHud: false,
     stats: false,
     simLag: 0,
     history: [],
@@ -179,6 +182,17 @@ export function executeDevCommand(rawLine, ctx) {
       ctx.heal?.();
       return { ok: true, lines: ['Restored HP, stamina, and battery to 100%'] };
     }
+    case 'kit': {
+      ctx.heal?.();
+      ctx.giveAll?.(10);
+      return { ok: true, lines: ['Loaded full test kit'] };
+    }
+    case 'boss': {
+      ctx.heal?.();
+      ctx.giveAll?.(10);
+      const tp = ctx.teleportNamed?.('pyramid');
+      return { ok: true, lines: ['Loaded full test kit', tp || 'Teleported to pyramid'] };
+    }
     case 'give': {
       if (!args[0]) return { ok: false, lines: ['Usage: ' + DEV_COMMANDS.give] };
       const key = args[0].toLowerCase();
@@ -284,7 +298,10 @@ export function createDevConsole(runtime) {
         badgeEl.textContent = 'DEV ' + flags.join(' ');
       }
     }
-    if (statsEl) statsEl.hidden = !state.stats;
+    if (statsEl) {
+      statsEl.hidden = !(state.stats || state.perfHud);
+      statsEl.classList.toggle('expanded', !!state.stats);
+    }
   }
 
   const ctx = {
@@ -383,8 +400,13 @@ export function createDevConsole(runtime) {
     return true;
   }
 
+  function setPerfHud(on) {
+    state.perfHud = !!on;
+    syncIndicators();
+  }
+
   function updateStats(rawDt) {
-    if (!state.stats || !statsEl) return;
+    if (!(state.stats || state.perfHud) || !statsEl) return;
     const ms = Math.max(0.1, rawDt * 1000);
     const fps = 1000 / ms;
     msSmooth = msSmooth * 0.9 + ms * 0.1;
@@ -392,9 +414,15 @@ export function createDevConsole(runtime) {
     statsAccum += rawDt;
     if (statsAccum < 0.15) return;
     statsAccum = 0;
+    const net = runtime.getNetInfo?.() || {};
+    if (!state.stats) {
+      statsEl.textContent = net.pingMs != null
+        ? Math.round(fpsSmooth) + ' FPS  ' + Math.round(net.pingMs) + ' ms'
+        : Math.round(fpsSmooth) + ' FPS';
+      return;
+    }
     const info = runtime.getTelemetry?.() || {};
     const p = info.pos || { x: 0, y: 0, z: 0 };
-    const net = runtime.getNetInfo?.() || {};
     const flags = [];
     if (state.god) flags.push('god');
     if (state.stamina) flags.push('stam');
@@ -412,7 +440,7 @@ export function createDevConsole(runtime) {
     ].join('\n');
   }
 
-  const api = { state, run, toggle, setOpen, handleKeyDown, updateStats, syncIndicators, isOpen: () => state.open };
+  const api = { state, run, toggle, setOpen, setPerfHud, handleKeyDown, updateStats, syncIndicators, isOpen: () => state.open };
   activeConsole = api;
   if (logEl) appendLine('DEADWOOD dev console ready. Type help for commands.', 'dev-ok');
   syncIndicators();

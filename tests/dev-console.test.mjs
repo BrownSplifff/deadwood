@@ -185,3 +185,22 @@ test('player coyote time, jump buffer, sprint hysteresis, and fly mode work dete
   p.update(0.1, { Space: true }, { ...baseCtx, fly: true, speedMul: 2 });
   assert.ok(p.pos.y > 0.5, 'fly mode ascends when holding Space');
 });
+
+test('dev console kit and boss shortcuts respect online gating and trigger expected actions', () => {
+  const { log, ctx } = makeHarness();
+  assert.equal(executeDevCommand('kit', ctx).ok, true);
+  assert.ok(log.includes('heal'));
+  assert.ok(log.some((e) => Array.isArray(e) && e[0] === 'giveAll'));
+  log.length = 0;
+  assert.equal(executeDevCommand('boss', ctx).ok, true);
+  assert.ok(log.includes('heal'));
+  assert.ok(log.some((e) => Array.isArray(e) && e[0] === 'giveAll'));
+  assert.ok(log.some((e) => Array.isArray(e) && e[0] === 'tp' && e[1] === 'pyramid'));
+
+  const locked = makeHarness({ isOnline: () => true, isDevAllowed: () => false });
+  assert.equal(executeDevCommand('kit', locked.ctx).ok, false);
+  assert.equal(executeDevCommand('boss', locked.ctx).ok, false);
+  assert.equal(locked.state.perfHud, false);
+  locked.state.perfHud = true;
+  assert.equal(locked.state.perfHud, true);
+});

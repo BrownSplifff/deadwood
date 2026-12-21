@@ -30,6 +30,59 @@ const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ControlLeft', 'Space
 const radius = Math.min(3, Math.max(1, Number(process.env.INTEREST_RADIUS) || 1));
 const limit = Math.min(150, Math.max(5, Number(process.env.ENEMY_LIMIT) || 12));
 
+const HISTORY_LIMIT = 16;
+
+export function computeRewindMs(serverRttMs) {
+  if (!Number.isFinite(serverRttMs) || serverRttMs <= 0) return 0;
+  return Math.min(150, serverRttMs * 0.5);
+}
+
+export function recordZombieHistory(historyMap, list, time) {
+  const alive = new Set();
+  for (const e of list) {
+    if (e.dead) continue;
+    alive.add(e);
+    let buf = historyMap.get(e);
+    if (!buf) {
+      buf = [];
+      historyMap.set(e, buf);
+    }
+    const last = buf[buf.length - 1];
+    if (last && last.t === time) {
+      last.x = e.x;
+      last.y = e.y;
+      last.z = e.z;
+    } else {
+      buf.push({ t: time, x: e.x, y: e.y, z: e.z });
+      if (buf.length > HISTORY_LIMIT) buf.shift();
+    }
+  }
+  for (const e of historyMap.keys()) {
+    if (!alive.has(e)) historyMap.delete(e);
+  }
+}
+
+export function getRewoundPos(buf, targetTime) {
+  if (!buf || !buf.length) return null;
+  if (targetTime <= buf[0].t || buf.length === 1) return buf[0];
+  const last = buf[buf.length - 1];
+  if (targetTime >= last.t) return last;
+  for (let i = buf.length - 1; i > 0; i--) {
+    const a = buf[i - 1], b = buf[i];
+    if (targetTime >= a.t && targetTime <= b.t) {
+      const span = b.t - a.t;
+      const t = span > 1e-6 ? (targetTime - a.t) / span : 0;
+      return {
+        t: targetTime,
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        z: a.z + (b.z - a.z) * t,
+      };
+    }
+  }
+  return last;
+}
+
 export class Simulation {
   constructor(options, send) {
     this.options = options;
@@ -172,6 +225,10 @@ export class Simulation {
       this.load(body.pos);
     }
     if (!p) return;
+    if (type === 'rtt' && Number.isFinite(data?.rttMs)) {
+      p.rttMs = Math.max(0, Math.min(5000, data.rttMs));
+      return;
+    }
     if (type === 'leave') {
       if (p.identity) this.saved.set(p.identity, savePlayer(p));
       for (const a of this.animals.records.values())
@@ -442,7 +499,10 @@ export class Simulation {
   }
 
   traceHit(p, o, d, max) {
-    let hit = this.zombies.rayHit(o, d, max);
+    const rewindMs = computeRewindMs(p.rttMs);
+    const targetTime = this.time - rewindMs / 1000;
+    const lookup = rewindMs > 0 ? (e) => getRewoundPos(this.zombieHistory?.get(e), targetTime) : null;
+    let hit = this.zombies.rayHit(o, d, max, lookup);
     for (const system of [this.mummy, this.animals, ...this.encounters.active.map((g) => g.system)]) {
       const target = system.rayHit(o, d, hit?.t ?? max);
       if (target) hit = target;
@@ -552,6 +612,8 @@ export class Simulation {
     for (const p of players) this.move(p, dt, players);
     const alive = players.filter((p) => !p.down);
     if (alive.length) this.enemies(dt, alive);
+    if (!this.zombieHistory) this.zombieHistory = new Map();
+    recordZombieHistory(this.zombieHistory, this.zombies.list, this.time);
     if (this.time >= this.nextFrame) {
       this.nextFrame = this.time + 0.099;
       for (const p of players) this.frame(p, players);
