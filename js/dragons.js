@@ -238,9 +238,9 @@ export function createDragons(sky, weight, tint) {
     f.dragon = dragon;
   }
   const target = new THREE.Vector3();
-  return time => {
+  return (time, enabled = true) => {
     for (const {dragon,radius,height,speed,phase} of flights) {
-      dragon.visible = weight.value > 0;
+      dragon.visible = enabled && weight.value > 0;
       if (!dragon.visible) continue;
       const a = time*speed+phase;
       const t = time*(1+phase*.049);

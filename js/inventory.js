@@ -14,7 +14,7 @@ export const ITEMS = {
   bandage: { name: 'Mummy Bandage', icon: '≋', color: '#d8c8a0', stack: 10, desc: 'Ancient linen, still faintly warm.' },
   relic:   { name: 'Ancient Relic', icon: '☥', color: '#d8a030', stack: 3, desc: 'A small idol of a jackal-headed god.' },
   cloth:   { name: 'Cloth', icon: '▦', color: '#9a7a6a', stack: 10, desc: 'Ritual cloth from the desert camps.' },
-  eye:     { name: 'Eye of the Pharaoh', icon: '◈', color: '#40ffd0', stack: 1, desc: 'Defeating the Pharaoh unlocks Singularity for the entire party.' },
+  eye:     { name: 'Eye of the Pharaoh', icon: '◈', color: '#40ffd0', stack: 1, desc: 'Defeating the Pharaoh unlocks Singularity and Almighty Push for the entire party.' },
   seal:    { name: 'Desert Seal', icon: '⬢', color: '#ffcf60', stack: 1, desc: 'Proof that the Ancient Mummy has fallen. Something beyond the desert will answer to it.' },
 };
 

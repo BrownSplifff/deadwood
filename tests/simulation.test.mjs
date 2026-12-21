@@ -6,7 +6,7 @@ import { DESERT_PLAN } from '../js/world.js';
 import { SPAWN, biomeWeights } from '../js/biomes.js';
 import { nearby, climate } from '../js/regions.js';
 globalThis.document = { createElement: () => createCanvas(1, 1) };
-const { Simulation } = await import('../server/simulation.mjs');
+const { Simulation, computeRewindMs, recordZombieHistory, getRewoundPos } = await import('../server/simulation.mjs');
 const messages = [];
 const sim = new Simulation({ seed: 1337, level: 'Standard' }, (event, data, id) =>
   messages.push({ event, data, id }),
@@ -374,6 +374,8 @@ test('three guards, expanding arena, poison reflection and shared Eye unlock', (
   const cast = () => game.receive({ id: p.id, type: 'action', data: { kind: 'singularity' } });
   cast();
   assert.ok(!p.cast);
+  game.action(p, { kind:'repulsion' });
+  assert.ok(!p.cast);
   const boss = game.mummy, g = boss.G;
   p.body.pos.set(g.x - 12, g.F, g.z);
   boss.update(.05, 0, p.body, true);
@@ -555,4 +557,62 @@ test('hallucinations spare one teammate while solo remains vulnerable', () => {
     for (const b of party) game.mummy.poison(b);
     assert.equal(party.filter(b => b.poison > 0).length, Math.max(1,slot));
   }
+});
+
+test('server lag compensation rewinds shots within 150ms clamp and ignores dead zombies', () => {
+  assert.equal(computeRewindMs(undefined), 0);
+  assert.equal(computeRewindMs(120), 60);
+  assert.equal(computeRewindMs(600), 150);
+
+  const hist = new Map();
+  const z = { x: 0, y: 0, z: 0, dead: false };
+  recordZombieHistory(hist, [z], 1.0);
+  z.x = 1.0;
+  recordZombieHistory(hist, [z], 1.1);
+  z.x = 3.0;
+  recordZombieHistory(hist, [z], 1.3);
+  const p60 = getRewoundPos(hist.get(z), 1.24);
+  assert.ok(Math.abs(p60.x - 2.4) < 1e-6);
+  const pClamp = getRewoundPos(hist.get(z), 1.15);
+  assert.ok(Math.abs(pClamp.x - 1.5) < 1e-6);
+
+  z.dead = true;
+  recordZombieHistory(hist, [z], 1.35);
+  assert.equal(hist.has(z), false);
+
+  const game = new Simulation({ seed: 1337, level: 'Standard' }, () => {});
+  game.receive({ id: 's', slot: 0, type: 'enter', name: 'Shooter' });
+  const p = game.players.get('s');
+  const px = SPAWN.x, pz = SPAWN.z, py = game.world.hgt(px, pz);
+  p.body.pos.set(px, py, pz);
+  p.rttMs = 120;
+  const e = game.zombies.spawn('walker', px, pz - 10, 'lag');
+  e.y = py;
+  e.parts.root.position.set(e.x, e.y, e.z);
+  e.parts.root.visible = true;
+  e.parts.root.updateMatrixWorld(true);
+  game.zombieHistory = new Map();
+  game.time = 10.0;
+  e.x = px - 2.0;
+  recordZombieHistory(game.zombieHistory, game.zombies.list, 9.70);
+  e.x = px;
+  recordZombieHistory(game.zombieHistory, game.zombies.list, 9.94);
+  e.x = px + 2.0;
+  e.parts.root.position.set(e.x, e.y, e.z);
+  e.parts.root.updateMatrixWorld(true);
+  recordZombieHistory(game.zombieHistory, game.zombies.list, 10.0);
+
+  const origin = { x: px, y: py + 1.2, z: pz };
+  const dirAt60 = { x: 0, y: 0, z: -1 };
+  const hit60 = game.traceHit(p, origin, dirAt60, 40);
+  assert.ok(hit60 && hit60.z === e);
+
+  p.rttMs = 600;
+  const originOld = { x: px - 2.0, y: py + 1.2, z: pz };
+  const miss300 = game.traceHit(p, originOld, dirAt60, 40);
+  assert.equal(miss300, null);
+
+  e.dead = true;
+  const missDead = game.traceHit(p, origin, dirAt60, 40);
+  assert.equal(missDead, null);
 });

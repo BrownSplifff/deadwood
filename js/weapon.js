@@ -321,7 +321,7 @@ export class Weapon {
     this.flashLight = new THREE.PointLight(0xffa850, 0, 3, 2); this.scene.add(this.flashLight);
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.group = this.root; // visibility toggle used by main
-
+    this.swordGlow = true;
     this.swordArm = new THREE.Mesh(C(.046, 1, 10, .068), MAT.sleeve);
     this.swordArm.visible = false;
     this.root.add(this.swordArm);
@@ -397,7 +397,7 @@ export class Weapon {
       this.hooks.onHit(result, hit.zone, hit.z);
       return;
     }
-    if (!this.network) gun.mag--;
+    if (!this.network && !this.unlimitedAmmo) gun.mag--;
     this.shots++;
     this.cool = def.rate;
     this.kick = Math.min(1, this.kick + (def.id === 'sniper' ? 1 : 0.6));
@@ -477,23 +477,28 @@ export class Weapon {
       if (this.reloadT >= def.reload) {
         this.reloading = false;
         const take = Math.min(def.mag - gun.mag, gun.reserve);
-        if (!this.network) { gun.mag += take; gun.reserve -= take; }
+        if (!this.network) {
+          gun.mag += this.unlimitedAmmo ? (def.mag - gun.mag) : take;
+          if (!this.unlimitedAmmo) gun.reserve -= take;
+        }
       }
     }
     if (this.boltT) { this.boltT += dt; if (this.boltT > def.rate) this.boltT = 0; else if (this.boltT > 0.25 && !this.boltSnd) { this.boltSnd = true; this.audio.bolt(); } }
     if (!this.boltT) this.boltSnd = false;
     // shooting
-    const pressed = inp.firing && !this.trigger;
-    this.trigger = inp.firing;
-    // a semi-auto click made shortly before the gun is ready is buffered, not lost
+    const blocked = !!this.hooks.isBlocked?.();
+    const canAct = inp.canAct && !blocked;
+    const firing = inp.firing && !blocked;
+    const pressed = firing && !this.trigger;
+    this.trigger = firing;
     if (pressed && this.cool < 0.35) this.queued = true;
-    if (!inp.canAct || busy || this.reloading) this.queued = false;
-    if ((inp.firing || this.queued) && inp.canAct && !busy) {
-      if (def.melee || gun.mag > 0) {
-        if (this.cool <= 0 && !this.reloading && !inp.sprinting && (def.auto ? inp.firing : this.queued)) { this.queued = false; this.fire(); }
+    if (!canAct || busy || this.reloading) this.queued = false;
+    if ((firing || this.queued) && canAct && !busy) {
+      if (def.melee || this.unlimitedAmmo || gun.mag > 0) {
+        if (this.cool <= 0 && !this.reloading && !inp.sprinting && (def.auto ? firing : this.queued)) { this.queued = false; this.fire(); }
       } else if (!this.dry && !this.reloading && pressed) { this.audio.empty(); this.dry = true; this.cool = 0.25; this.queued = false; }
     }
-    if (!inp.firing) this.dry = false;
+    if (!firing) this.dry = false;
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) { for (const g of this.guns) g.flash.visible = false; this.flashLight.intensity = 0; } }
     if (this.muzzleT > 0) { this.muzzleT -= dt; if (this.muzzleT <= 0) this.muzzleLight.intensity = 0; }
     this.kick = damp(this.kick, 0, def.id === 'sniper' ? 8 : 16, dt);
@@ -519,13 +524,17 @@ export class Weapon {
       const p = this.reloadT / dd.reload;
       const env = clamp(Math.min(p / 0.18, (1 - p) / 0.18), 0, 1), e = env * env * (3 - 2 * env);
       py -= e * 0.09; px -= e * 0.03; rz += e * 0.55; rx += e * 0.3; ry += e * 0.2;
-      let my = gun2.magY;
-      if (p > 0.2 && p < 0.42) my -= ((p - 0.2) / 0.22) * 0.3;
-      else if (p >= 0.42 && p < 0.58) my -= 0.3;
-      else if (p >= 0.58 && p < 0.78) my -= 0.3 * (1 - (p - 0.58) / 0.2);
-      gun2.magMesh.position.y = my; gun2.magMesh.visible = my > gun2.magY - 0.26;
+      if (gun2.magMesh) {
+        let my = gun2.magY;
+        if (p > 0.2 && p < 0.42) my -= ((p - 0.2) / 0.22) * 0.3;
+        else if (p >= 0.42 && p < 0.58) my -= 0.3;
+        else if (p >= 0.58 && p < 0.78) my -= 0.3 * (1 - (p - 0.58) / 0.2);
+        gun2.magMesh.position.y = my; gun2.magMesh.visible = my > gun2.magY - 0.26;
+      }
       if (p > 0.84 && p < 0.92) pz += Math.sin((p - 0.84) / 0.08 * Math.PI) * 0.03;
     } else if (gun2.magMesh) { gun2.magMesh.position.y = gun2.magY; gun2.magMesh.visible = true; }
+    if (gun2.slide) gun2.slide.position.z = gun2.slideZ + clamp(this.kick, 0, 1) * 0.032;
+    if (gun2.boltKick) gun2.boltKick.position.z = gun2.boltKickZ + clamp(this.kick, 0, 1) * 0.06;
     if (this.boltT && gun2.bolt) { // bolt action cycle
       const p = this.boltT / dd.rate;
       const k = p > 0.2 && p < 0.75 ? Math.sin((p - 0.2) / 0.55 * Math.PI) : 0;
@@ -543,9 +552,10 @@ export class Weapon {
       this.swordArm.scale.y = this.wrist.distanceTo(this.elbow);
       this.swordArm.quaternion.setFromUnitVectors(this.armAxis, this.wrist.sub(this.elbow).normalize());
       gun2.blade.scale.y = Math.max(.001, 1 - swapLower);
+      if (gun2.swordLight) gun2.swordLight.intensity = this.swordGlow ? .065 * gun2.blade.scale.y : 0;
       this.muzzleLight.position.set(g.position.x, 0, -.72).applyQuaternion(this.camera.quaternion).add(this.camera.position);
       this.muzzleLight.color.setHex(0xff0614);
-      this.muzzleLight.intensity = (1.8 + 2 * Math.sin(Math.PI * this.swing)) * gun2.blade.scale.y;
+      this.muzzleLight.intensity = this.swordGlow ? (1.8 + 2 * Math.sin(Math.PI * this.swing)) * gun2.blade.scale.y : 0;
     } else {
       this.muzzleLight.color.setHex(0xffa24a);
       if (!(this.muzzleT > 0)) this.muzzleLight.intensity = 0;

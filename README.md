@@ -218,12 +218,7 @@ Your starting gear includes
 
 ### Stamina and movement speed
 
-Single-player stamina stays full. Press **/** to double movement speed each time,
-including while mounted. Starting, restarting or loading a run resets speed to 1x.
-
-In multiplayer, sprinting drains 20/s (more when infected), jumping costs 12 and
-holding breath while scoped drains 22/s. Stamina regenerates at 12/s while moving
-and 22/s while still. Exhaustion blocks sprinting until stamina exceeds 22.
+A full stamina bar supports 12 seconds of normal sprinting. Recovery takes 3 seconds standing still or 5 seconds walking. Infection affects both rates. Jumping costs 12 and holding breath costs 22 per second.
 
 ---
 
@@ -409,7 +404,7 @@ online teammates, even with friendly fire disabled. In solo play the hit is lost
 
 **Reward.** Everyone receives the Eye of the Pharaoh and unlocks Singularity
 with **Q**, including later arrivals in a cleared world. A full backpack does
-not block the power. **T** still casts Almighty Push. The Pharaoh also drops a
+not block the power. **T** unlocks Almighty Push at the same time. The Pharaoh also drops a
 Desert Seal, five bandages, two relics, twelve coins, two ammo boxes and a medkit.
 
 ---
@@ -796,7 +791,7 @@ No music plays during gameplay.
 
 [Blood moon at the crossing](docs/graphics/theme.jpg) and [Singularity](docs/graphics/cast.jpg).
 
-Press **Q** in solo to collapse enemies and loose scenery within 32 metres of a point
+After defeating the Pharaoh, press **Q** in solo to collapse enemies and loose scenery within 32 metres of a point
 8 metres ahead. Trees, brush and rocks stay gone until a restart or load. Terrain,
 buildings, animals and quest objects survive. Co-op keeps the Pharaoh unlock and
 shared scenery. The Wastelands have violet clouds and golden auroras. The desert and forest retain their midnight sky and blood moon.

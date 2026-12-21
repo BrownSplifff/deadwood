@@ -43,7 +43,7 @@
   <div id="prompt"></div>
   <div id="bars">
     <div id="hand-status">[K] ENABLE HAND CAMERA</div>
-    <div id="ultimate">FLESH <b id="ult-charge">0/10</b> &nbsp; <span id="eye-power">[Q] EYE LOCKED</span> &nbsp; [T] ALMIGHTY PUSH</div>
+    <div id="ultimate" hidden>FLESH <b id="ult-charge">0/10</b> &nbsp; <span id="eye-power">[Q] EYE LOCKED</span> &nbsp; [T] ALMIGHTY PUSH</div>
     <div class="bar"><span class="blbl">HEALTH</span><div class="track"><div id="b-health" class="fill hp"></div></div><b id="t-health">100</b></div>
     <div class="bar"><span class="blbl">STAMINA</span><div class="track"><div id="b-stam" class="fill st"></div></div></div>
     <div class="bar"><span class="blbl">BATTERY</span><div class="track"><div id="b-batt" class="fill bt"></div></div><b id="t-batt">100</b></div>
@@ -131,8 +131,7 @@
           <tr><td>Right click</td><td>Aim down sights / scope</td></tr>
           <tr><td>1 2 3 4 5 / Wheel</td><td>AK, Glock, Sniper, Blade, Ember gun</td></tr>
           <tr><td>R</td><td>Reload</td></tr>
-          <tr><td>Shift</td><td>Sprint / gallop (unlimited stamina in solo)</td></tr>
-          <tr><td>/</td><td>Double movement speed each press (solo only)</td></tr>
+          <tr><td>Shift</td><td>Sprint / gallop (12 seconds)</td></tr>
           <tr><td>Shift (scoped)</td><td>Hold breath</td></tr>
           <tr><td>Space</td><td>Jump on foot or on horseback</td></tr>
           <tr><td>Ctrl (or C)</td><td>Crouch (hold)</td></tr>
@@ -140,8 +139,8 @@
           <tr><td>F</td><td>Flashlight</td></tr>
           <tr><td>B</td><td>Replace flashlight battery</td></tr>
           <tr><td>H</td><td>Use a medical kit</td></tr>
-          <tr><td>Q</td><td>Singularity ultimate</td></tr>
-          <tr><td>T</td><td>Almighty Push ultimate</td></tr>
+          <tr><td>Q</td><td>Singularity (after Pharaoh)</td></tr>
+          <tr><td>T</td><td>Almighty Push (after Pharaoh)</td></tr>
           <tr><td>K</td><td>Toggle hand camera</td></tr>
           <tr><td>Tab / I</td><td>Inventory (click select, right-click actions, drag to move)</td></tr>
           <tr><td>G</td><td>Drop selected item (inventory open)</td></tr>
@@ -169,6 +168,8 @@
     <div class="buttons">
       <button id="btn-resume" class="big">Resume</button>
       <button id="btn-restart">Restart</button>
+      <button id="btn-pause-controls">Controls</button>
+      <button id="btn-pause-settings">Settings</button>
     </div>
     <div class="settings-block"></div>
     <div class="buttons"><button id="btn-quit">Return to Main Menu</button></div>
@@ -199,6 +200,13 @@
   </div>
 </section>
 
+<div id="dev-badge" hidden>DEV</div>
+<pre id="dev-stats" hidden></pre>
+<div id="dev-console" hidden role="dialog" aria-label="Developer console">
+  <div id="dev-log" role="log"></div>
+  <div class="dev-input-row"><span>&gt;</span><input id="dev-input" type="text" autocomplete="off" spellcheck="false" aria-label="Console command"></div>
+</div>
+
 <template id="tpl-settings">
   <label class="set"><span>Mouse sensitivity</span><input type="range" class="set-sens" min="0.2" max="3" step="0.05"><output></output></label>
   <label class="set"><span>Master volume</span><input type="range" class="set-vol" min="0" max="1" step="0.05"><output></output></label>
@@ -207,6 +215,7 @@
   <div class="set"><span>Graphics quality</span>
     <div class="seg"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button><button data-q="ultra">Ultra</button></div>
   </div>
+  <label class="set"><span>Show FPS &amp; Ping</span><input type="checkbox" class="set-perf"></label>
 </template>
 
 <noscript><p style="color:#ccc;padding:2em">DEADWOOD needs JavaScript.</p></noscript>

@@ -1,6 +1,7 @@
 ﻿import { SPECIES } from './animals.js';
 import { encounters } from './encounters.js';
 import { climate } from './regions.js';
+import { expAlpha, lerpAngle, smoothPos } from './net-smooth.js';
 
 export function replicas(context) {
   const {
@@ -159,7 +160,7 @@ export function replicas(context) {
     }
     if (self) {
       // A galloping mount can travel more than two metres in a single packet interval.
-      const snapDistance = animals.mount ? Math.max(2, player.hspeed * .18) : 2;
+      const snapDistance = animals.mount ? Math.max(2.5, player.hspeed * .18) : 2.5;
       // Keep the displacement predicted since the acknowledged input was sent.
       const then = history.get(data.seq);
       for (const key of history.keys()) if (key <= data.seq) history.delete(key);
@@ -186,7 +187,7 @@ export function replicas(context) {
   }
   function animate(dt, peers) {
     if (Math.abs(correctionX) + Math.abs(correctionZ) > 0.001) {
-      const blend = 1 - Math.exp(-6 * dt);
+      const blend = expAlpha(10, dt);
       const oldX = player.pos.x, oldZ = player.pos.z;
       const dx = correctionX * blend, dz = correctionZ * blend;
       correctionX -= dx;
@@ -205,11 +206,10 @@ export function replicas(context) {
       }
     }
     regional.animate(dt, G.T);
-    const k = 1 - Math.exp(-16 * dt);
+    const k = expAlpha(16, dt);
     for (const e of enemies.values()) {
-      for (const axis of ['x', 'y', 'z']) e[axis] += (e.target[axis] - e[axis]) * k;
-      const angle = e.target.yaw - e.yaw;
-      e.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * k;
+      smoothPos(e, e.target, 16, dt, 8);
+      e.yaw = lerpAngle(e.yaw, e.target.yaw, k);
       e.dist = Math.hypot(e.x - player.pos.x, e.z - player.pos.z);
       e.parts.root.visible = e.state !== 'buried' && e.dist < world.viewDist + 10;
       if (e.parts.root.visible) zombies.renderRemote(e, dt, G.T);
@@ -218,10 +218,16 @@ export function replicas(context) {
       const rider = a === animals.mount ? player.pos : peers?.get(a.rider)?.group.position;
       if (rider || a.target) {
         const point = rider || a.target;
-        for (const axis of ['x', 'y', 'z']) a[axis] += (point[axis] - a[axis]) * (rider ? 1 : k);
+        if (rider) {
+          a.x = point.x;
+          a.y = point.y;
+          a.z = point.z;
+        } else {
+          smoothPos(a, point, 16, dt, 8);
+        }
         if (a === animals.mount) a.speed = player.hspeed;
         const yaw = a === animals.mount && a.speed > .5 ? Math.atan2(player.vx, player.vz) : a.target?.yaw ?? a.yaw;
-        a.yaw += Math.atan2(Math.sin(yaw - a.yaw), Math.cos(yaw - a.yaw)) * k;
+        a.yaw = lerpAngle(a.yaw, yaw, k);
       }
       const d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z);
       a.model.root.visible = d < world.viewDist + 12 && a.deadT < 14;

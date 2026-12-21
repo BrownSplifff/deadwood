@@ -82,9 +82,9 @@ try {
   await a.keyboard.down('/');
   await a.keyboard.down('/'); // ignore keyboard repeat
   await a.keyboard.up('/');
-  assert.equal(await a.evaluate(() => __dw.player.speedMultiplier), 2);
+  assert.equal(await a.evaluate(() => __dw.player.speedMultiplier), undefined);
   await a.keyboard.press('/');
-  assert.equal(await a.evaluate(() => __dw.player.speedMultiplier), 4);
+  assert.equal(await a.evaluate(() => __dw.player.speedMultiplier), undefined);
   assert.equal(await a.evaluate(() => __dw.player.solo), true);
   await a.keyboard.down('Tab');
   await a.keyboard.down('Tab');
@@ -168,7 +168,7 @@ try {
       window.inputs = 0;
     });
   await a.keyboard.press('/');
-  assert.deepEqual(await a.evaluate(() => [__dw.player.solo, __dw.player.speedMultiplier]), [false, 1]);
+  assert.deepEqual(await a.evaluate(() => [__dw.player.solo, __dw.player.speedMultiplier]), [false, undefined]);
   const startX = await a.evaluate(() => __dw.player.pos.x);
   await a.keyboard.down('w');
   await a.waitForFunction(x => __dw.player.pos.x > x + 1.2, startX);

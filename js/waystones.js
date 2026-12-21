@@ -1,5 +1,6 @@
 import { PaintedBasic, WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
+import { bbModels, cloneBbModel } from './model-pack.js';
 
 const column = new THREE.CylinderGeometry(0.43, 0.72, 3.6, 5).translate(0, 1.9, 0);
 const base = new THREE.CylinderGeometry(1.34, 1.52, 0.24, 7);
@@ -56,23 +57,49 @@ export class Waystones {
   update(dt, time, player) {
     for (const p of this.nodes) {
       const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-      if (d > 130 && p.root) { this.scene.remove(p.root); delete p.root; }
+      if (d > 130 && p.root) { this.scene.remove(p.root); p.emisMat?.dispose(); delete p.emisMat; delete p.crystal; delete p.root; }
       if (d > 108) continue;
       if (!p.root) {
         p.root = new THREE.Group(); p.root.position.set(p.x, p.y, p.z);
-        p.root.add(new THREE.Mesh(base, rock), new THREE.Mesh(column, rock));
-        p.runes = Array.from({ length: 6 }, (_, i) => {
-          const m = new THREE.Mesh(rune, dormant);
-          const a = Math.floor(i / 3) * Math.PI;
-          m.rotation.set(0, a, Math.PI / 4);
-          m.position.set(0, 1.18 + i % 3 * 0.55, Math.cos(a) * 0.56);
-          p.root.add(m); return m;
-        });
+        const asset = bbModels.waystone;
+        const model = asset?.materials?.length >= 2 ? cloneBbModel('waystone', { castShadow: (o) => o.name === 'monolith_mesh' }) : null;
+        if (model) {
+          // Share cached geometry and 128x128 atlases; clone only emissive material per waystone.
+          const emisMat = asset.materials[1].clone();
+          model.traverse((o) => { if (o.isMesh && o.material === asset.materials[1]) o.material = emisMat; });
+          p.root.add(model);
+          p.emisMat = emisMat;
+          p.crystal = model.getObjectByName('crystal');
+          p.crystalY = p.crystal ? p.crystal.position.y : 4.1;
+          p.runes = [];
+        } else {
+          p.root.add(new THREE.Mesh(base, rock), new THREE.Mesh(column, rock));
+          p.runes = Array.from({ length: 6 }, (_, i) => {
+            const m = new THREE.Mesh(rune, dormant);
+            const a = Math.floor(i / 3) * Math.PI;
+            m.rotation.set(0, a, Math.PI / 4);
+            m.position.set(0, 1.18 + i % 3 * 0.55, Math.cos(a) * 0.56);
+            p.root.add(m); return m;
+          });
+        }
         p.particles = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(mote, lit); p.root.add(m); return m; });
         this.scene.add(p.root);
       }
       p.pulse = Math.max(0, (p.pulse || 0) - dt);
       const active = this.active.has(p.id);
+      if (p.emisMat) {
+        if (active) {
+          p.emisMat.emissive.setHex(0x9bffd9);
+          p.emisMat.emissiveIntensity = 1.15 + p.pulse * 0.9;
+        } else {
+          p.emisMat.emissive.setHex(0x4b6354);
+          p.emisMat.emissiveIntensity = 0.25 + p.pulse * 0.5;
+        }
+      }
+      if (p.crystal) {
+        p.crystal.rotation.y += dt * (active ? 1.8 : 0.4) + p.pulse * dt * 2;
+        p.crystal.position.y = p.crystalY + Math.sin(time * 2 + p.x * 0.1) * (active ? 0.12 : 0.05);
+      }
       p.runes.forEach((m) => { m.material = active ? lit : dormant; m.scale.setScalar(1 + p.pulse * 0.35); });
       p.particles.forEach((m, i) => {
         const a = time * 0.7 + i * 2.4, r = 0.65 + i % 3 * 0.23;

@@ -6,7 +6,7 @@ export const PCFG = {
   walk: 4.2, sprint: 7.4, crouch: 2.0, ads: 2.6,
   gravity: 22, jump: 6.8, radius: 0.4,
   eyeStand: 1.7, eyeCrouch: 1.15, eyeSit: 0.5,
-  maxStamina: 100, maxHealth: 100,
+  maxStamina: 100, sprintSeconds: 12, restSeconds: 3, walkRecoverySeconds: 5, maxHealth: 100,
   jumpCost: 12,
   breathCost: 22,
 };
@@ -23,7 +23,6 @@ export class Player {
   }
   reset({ solo = false } = {}) {
     this.solo = solo;
-    this.speedMultiplier = 1;
     this.pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
     this.pos.y = this.world.hgt(this.pos.x, this.pos.z);
     this.vx = 0; this.vz = 0; this.vy = 0;
@@ -31,6 +30,7 @@ export class Player {
     this.eyeH = PCFG.eyeStand;
     this.sitting = false; this.crouching = false; this.sprinting = false;
     this.onGround = true; this.hspeed = 0;
+    this.coyoteT = 0; this.jumpBufT = 0; this.jumpWasDown = false;
     this.poison = 0; this.stamina = PCFG.maxStamina; this.exhausted = false;
     this.inToxicWater = false; this.toxicTime = 0;
     this.health = PCFG.maxHealth;
@@ -41,10 +41,28 @@ export class Player {
 
   update(dt, keys, ctx) {
     this.poison = Math.max(0, this.poison - dt);
-    if (this.solo) {
-      this.stamina = PCFG.maxStamina;
-      this.exhausted = false;
-    } else if (this.poison) this.stamina = 0;
+    if (this.poison && !ctx.unlimitedStamina) this.stamina = 0;
+    if (ctx.fly) {
+      let fz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), rx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+      let fy = (keys.Space ? 1 : 0) - ((keys.ShiftLeft || keys.ShiftRight || keys.KeyC) ? 1 : 0);
+      if (!ctx.canMove) { fz = 0; rx = 0; fy = 0; }
+      const speed = PCFG.sprint * 1.4 * (ctx.speedMul ?? 1);
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+      let wx = -sy * fz + cy * rx, wz = -cy * fz - sy * rx;
+      const wl = Math.hypot(wx, wz);
+      if (wl > 0) { wx /= wl; wz /= wl; }
+      this.vx = damp(this.vx, wx * speed, 14, dt);
+      this.vz = damp(this.vz, wz * speed, 14, dt);
+      this.vy = damp(this.vy, fy * speed, 14, dt);
+      this.pos.x += this.vx * dt; this.pos.z += this.vz * dt; this.pos.y += this.vy * dt;
+      this.hspeed = Math.hypot(this.vx, this.vz);
+      this.onGround = false; this.sprinting = false; this.crouching = false;
+      this.coyoteT = 0; this.jumpBufT = 0; this.jumpWasDown = !!keys.Space;
+      if (ctx.unlimitedStamina) { this.stamina = PCFG.maxStamina; this.exhausted = false; }
+      this.eyeH = damp(this.eyeH, PCFG.eyeStand, 9, dt);
+      this.bobY = damp(this.bobY, 0, 8, dt); this.bobX = damp(this.bobX, 0, 8, dt);
+      return;
+    }
     const mount = ctx.mount;
     const sit = !mount && this.sitting;
     let fz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), rx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
@@ -53,14 +71,13 @@ export class Player {
     this.crouching = !!crouch;
     const moving = fz !== 0 || rx !== 0;
     const wantSprint = (keys.ShiftLeft || keys.ShiftRight) && fz > 0 && !crouch && !sit && !ctx.aiming && !ctx.firing;
-    this.sprinting = wantSprint && moving && this.stamina > 0 && !this.exhausted && this.onGround;
-    if (!this.sprinting && this.exhausted && this.stamina > 22) this.exhausted = false;
+    this.sprinting = wantSprint && moving && (ctx.unlimitedStamina || (this.stamina > 0 && !this.exhausted)) && this.onGround;
+    if (!this.sprinting && this.exhausted && this.stamina >= 15) this.exhausted = false;
 
     let target = PCFG.walk;
     if (this.sprinting) target = PCFG.sprint; else if (crouch) target = PCFG.crouch; else if (ctx.aiming) target = PCFG.ads;
     target = mount ? (this.sprinting ? mount.run : mount.walk) * mount.bonus : target * (ctx.speedMul ?? 1);
     target *= ctx.weatherSpeed ?? 1;
-    if (this.solo) target *= this.speedMultiplier;
     this.inWater = this.world.isWater(this.pos.x, this.pos.z);
     if (this.inWater) target *= 0.55;
     // wish direction
@@ -74,37 +91,41 @@ export class Player {
     this.vz = damp(this.vz, tvz, accel, dt);
 
     // stamina
-    this.holdingBreath = !!(ctx.canMove && ctx.scoped && (keys.ShiftLeft || keys.ShiftRight) && this.stamina > 1);
-    if (!this.solo) {
-      if (this.sprinting) {
-        this.stamina -= 20 * (ctx.drainMul ?? 1) * dt;
-        if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
-      } else if (this.holdingBreath) {
-        this.stamina = Math.max(0, this.stamina - PCFG.breathCost * dt);
-      } else this.stamina = Math.min(PCFG.maxStamina, this.stamina + (moving ? 12 : 22) * (ctx.regenMul ?? 1) * dt);
-      // infection gnaws at stamina even when standing still
-      if (ctx.passiveDrain) this.stamina = Math.max(0, this.stamina - ctx.passiveDrain * dt);
+    this.holdingBreath = !!(ctx.canMove && ctx.scoped && (keys.ShiftLeft || keys.ShiftRight) && (ctx.unlimitedStamina || this.stamina > 1));
+    if (ctx.unlimitedStamina) {
+      this.stamina = PCFG.maxStamina;
+      this.exhausted = false;
+    } else if (this.sprinting) {
+      this.stamina -= PCFG.maxStamina / PCFG.sprintSeconds * (ctx.drainMul ?? 1) * dt;
+      if (this.stamina < 1e-8) { this.stamina = 0; this.exhausted = true; }
+    } else if (this.holdingBreath) {
+      this.stamina = Math.max(0, this.stamina - PCFG.breathCost * dt);
+    } else this.stamina = Math.min(PCFG.maxStamina, this.stamina + PCFG.maxStamina / (moving ? PCFG.walkRecoverySeconds : PCFG.restSeconds) * (ctx.regenMul ?? 1) * dt);
+    if (!ctx.unlimitedStamina && ctx.passiveDrain) this.stamina = Math.max(0, this.stamina - ctx.passiveDrain * dt);
 
-      if (this.poison) this.stamina = 0;
-    }
-    // jump + gravity
-    if (this.stamina >= PCFG.jumpCost && (!mount || mount.jump) && keys.Space && this.onGround && !sit && ctx.canMove) {
-      this.vy = PCFG.jump; this.onGround = false; this.audio.jump();
-      if (!this.solo) this.stamina -= PCFG.jumpCost;
+    if (this.poison && !ctx.unlimitedStamina) this.stamina = 0;
+    const jumpDown = !!keys.Space;
+    const jumpPressed = jumpDown && !this.jumpWasDown;
+    this.jumpWasDown = jumpDown;
+    if (this.onGround) this.coyoteT = 0.1;
+    else this.coyoteT = Math.max(0, this.coyoteT - dt);
+    if (jumpPressed && ctx.canMove) this.jumpBufT = 0.12;
+    else this.jumpBufT = Math.max(0, this.jumpBufT - dt);
+    const wantsJump = this.jumpBufT > 0 || (jumpDown && this.onGround);
+    const canJumpStam = ctx.unlimitedStamina || this.stamina >= PCFG.jumpCost;
+    if (wantsJump && canJumpStam && (!mount || mount.jump) && this.coyoteT > 0 && !sit && ctx.canMove) {
+      this.vy = PCFG.jump;
+      this.onGround = false;
+      this.coyoteT = 0;
+      this.jumpBufT = 0;
+      this.audio.jump();
+      if (!ctx.unlimitedStamina) this.stamina = Math.max(0, this.stamina - PCFG.jumpCost);
     }
     this.vy -= PCFG.gravity * dt;
     this.pos.y += this.vy * dt;
     const radius = mount?.radius ?? PCFG.radius;
-    const dx = this.vx * dt, dz = this.vz * dt;
-    // Check the path between frames at boosted speeds so thin walls still block movement.
-    const steps = this.solo && this.speedMultiplier > 1 ? Math.max(1, Math.ceil(Math.hypot(dx, dz) / radius)) : 1;
-    const maxSteps = Math.ceil((this.world.SIZE ?? 4000) * 2 / radius);
-    for (let i = 0; i < Math.min(steps, maxSteps); i++) {
-      const { x, z } = this.pos;
-      this.pos.x += dx / steps; this.pos.z += dz / steps;
-      this.world.resolve(this.pos, radius, this.pos.y);
-      if (this.pos.x === x && this.pos.z === z) break;
-    }
+    this.pos.x += this.vx * dt; this.pos.z += this.vz * dt;
+    this.world.resolve(this.pos, radius, this.pos.y);
     if (mount) {
       const length = Math.hypot(this.vx, this.vz);
       if (length > 0.1) for (const sign of [-1, 1]) {

@@ -24,6 +24,14 @@ try {
   await page.goto('http://127.0.0.1:32765/?debug&autostart');
   await page.waitForFunction(()=>window.__dw);
   await page.waitForFunction(()=>window.__dw.G.survive>1);
+  await page.keyboard.press('/');
+  await page.keyboard.press('KeyQ');
+  await page.keyboard.press('KeyT');
+  assert.deepEqual(await page.evaluate(()=>[
+    document.querySelector('#ultimate').hidden, __dw.player.speedMultiplier===undefined,
+    __dw.devConsole.state.speed, __dw.devConsole.state.stamina,
+    __dw.zombies.singularities?.length || 0
+  ]),[true,true,1,false,0]);
   const sheet=await page.evaluate(async()=>{
     const T=await import('/lib/three.module.min.js');
     const {gunProp,GUNS}=await import('/js/weapon.js');

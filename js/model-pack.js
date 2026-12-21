@@ -5,10 +5,46 @@ import { mergeGeos } from './util.js';
 export const models = {};
 export const bbModels = {};
 export const modelNames = [
-  'zombie_walker', 'zombie_feral', 'zombie_brute', 'dead_tree', 'twisted_tree', 'pine',
-  'thorn_bush', 'fern', 'fungal_cluster', 'dry_grass', 'forest_ground', 'desert_ground', 'wasteland_ground',
+  'forest_ground', 'desert_ground', 'wasteland_ground',
 ];
-export const bbModelNames = ['ember_blade'];
+export const bbModelNames = ['ember_blade', 'glock', 'rifle', 'sniper', 'dog', 'horse', 'survivor', 'camel', 'cultist', 'worm', 'pharaoh', 'sentinel', 'waystone', 'ammo_box', 'medkit', 'battery', 'machete', 'canned', 'water', 'grain', 'zombie_walker', 'zombie_feral', 'zombie_brute', 'pine', 'dead_tree', 'twisted_tree', 'thorn_bush', 'fern', 'fungal_cluster', 'dry_grass', 'ritual_altar', 'sarcophagus', 'pyramid_statue', 'standing_stone', 'lantern_post'];
+export const bbModelOpts = {
+  ember_blade: { preserveGroups: true, pixelArt: true },
+  glock: { preserveGroups: true, pixelArt: true },
+  rifle: { preserveGroups: true, pixelArt: true },
+  sniper: { preserveGroups: true, pixelArt: true },
+  dog: { preserveGroups: true, pixelArt: true },
+  horse: { preserveGroups: true, pixelArt: true },
+  survivor: { preserveGroups: true, pixelArt: true },
+  camel: { preserveGroups: true, pixelArt: true },
+  cultist: { preserveGroups: true, pixelArt: true },
+  worm: { preserveGroups: true, pixelArt: true },
+  pharaoh: { preserveGroups: true, pixelArt: true },
+  sentinel: { preserveGroups: true, pixelArt: true },
+  waystone: { preserveGroups: true, pixelArt: true },
+  ammo_box: { preserveGroups: false, pixelArt: true },
+  medkit: { preserveGroups: false, pixelArt: true },
+  battery: { preserveGroups: false, pixelArt: true },
+  machete: { preserveGroups: false, pixelArt: true },
+  canned: { preserveGroups: false, pixelArt: true },
+  water: { preserveGroups: false, pixelArt: true },
+  grain: { preserveGroups: false, pixelArt: true },
+  zombie_walker: { preserveGroups: true, pixelArt: true },
+  zombie_feral: { preserveGroups: true, pixelArt: true },
+  zombie_brute: { preserveGroups: true, pixelArt: true },
+  pine: { preserveGroups: false, pixelArt: true },
+  dead_tree: { preserveGroups: false, pixelArt: true },
+  twisted_tree: { preserveGroups: false, pixelArt: true },
+  thorn_bush: { preserveGroups: false, pixelArt: true },
+  fern: { preserveGroups: false, pixelArt: true },
+  fungal_cluster: { preserveGroups: false, pixelArt: true },
+  dry_grass: { preserveGroups: false, pixelArt: true },
+  ritual_altar: { preserveGroups: false, pixelArt: true },
+  sarcophagus: { preserveGroups: false, pixelArt: true },
+  pyramid_statue: { preserveGroups: false, pixelArt: true },
+  standing_stone: { preserveGroups: false, pixelArt: true },
+  lantern_post: { preserveGroups: false, pixelArt: true },
+};
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
 const CHUNK_JSON = 0x4e4f534a; // 'JSON'
@@ -445,6 +481,21 @@ export async function loadBlockbenchModel(name, opts = {}) {
   return asset;
 }
 
+export function cloneBbModel(name, { castShadow = false, receiveShadow = false, noShadow = false } = {}) {
+  const asset = name ? bbModels[name] : null;
+  if (!asset?.group) return null;
+  const model = asset.group.clone(true);
+  const castFn = typeof castShadow === 'function' ? castShadow : null;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = castFn ? !!castFn(o) : !!castShadow;
+    o.receiveShadow = !!receiveShadow;
+    o.userData.shared = true;
+    if (noShadow) o.userData.noShadow = true;
+  });
+  return model;
+}
+
 export function disposeModelAsset(asset) {
   if (!asset) return;
   const geos = new Set();
@@ -469,7 +520,7 @@ export async function loadModels() {
   });
   const bb = typeof createImageBitmap === 'function' ? bbModelNames.map(async (name) => {
     try {
-      await loadBlockbenchModel(name);
+      bbModels[name] = await loadBlockbenchModel(name, bbModelOpts[name]);
     } catch (error) {
       console.warn('Using procedural fallback for ' + name, error);
     }

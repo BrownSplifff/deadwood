@@ -41,6 +41,7 @@ function addFirstPersonHand(group, grip) {
   const light = new THREE.PointLight(0xff0812, .065, .55);
   light.position.y = .245;
   group.add(light);
+  return light;
 }
 
 export function buildSword(firstPerson = false) {
@@ -57,12 +58,12 @@ export function buildSword(firstPerson = false) {
       }
     });
     group.add(model);
-    const blade = new THREE.Group();
-    blade.position.y = .14;
-    group.add(blade);
+    const fallbackBlade = new THREE.Group();
+    fallbackBlade.position.y = .14;
     const bladePart = model.getObjectByName('blade') || model.getObjectByName('Blade');
-    if (firstPerson) addFirstPersonHand(group, new WornMaterial({ color: 0x161821 }));
-    return { group, blade: bladePart || blade };
+    if (!bladePart) group.add(fallbackBlade);
+    const swordLight = firstPerson ? addFirstPersonHand(group, new WornMaterial({ color: 0x161821 })) : null;
+    return { group, blade: bladePart || fallbackBlade, swordLight };
   }
   const steel = new PaintedStandard({ color: 0x9da7ac, metalness: .42, roughness: .4 });
   const grip = new WornMaterial({ color: 0x161821 });
@@ -129,8 +130,8 @@ export function buildSword(firstPerson = false) {
       }
     `,
   }));
-  if (firstPerson) addFirstPersonHand(group, grip);
-  return { group, blade };
+  const swordLight = firstPerson ? addFirstPersonHand(group, grip) : null;
+  return { group, blade, swordLight };
 }
 
 export function swordPose(group, progress) {

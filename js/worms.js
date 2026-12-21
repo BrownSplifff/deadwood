@@ -1,6 +1,7 @@
 import { PaintedBasic, WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, rand, raySphereT } from './util.js';
+import { bbModels } from './model-pack.js';
 
 // =====================================================================================
 //  Giant sand worms. They live only inside a few "deep sand" territories of the desert and
@@ -35,35 +36,70 @@ export class SandWorms {
   }
 
   build() {
-    const mat = new WornMaterial({ map: ringTex(), color: 0xc8a880, flatShading: true });
-    const segGeo = new THREE.CylinderGeometry(1, 1.08, 2.8, 14, 1, true);
     this.segs = [];
     const g = new THREE.Group(); g.visible = false; this.scene.add(g); this.group = g;
-    for (let i = 0; i < WCFG.segments; i++) {
-      const m = new THREE.Mesh(segGeo, mat), k = i / WCFG.segments, r = WCFG.radius * (1 - 0.45 * k * k);
-      m.scale.set(r, 1, r); m.castShadow = true; m.userData.r = r; g.add(m); this.segs.push(m);
-    }
-    // the head: a wide maw with three huge petals and rings of teeth
-    const head = new THREE.Group(); g.add(head); this.head = head;
-    const R = WCFG.radius * 1.1;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.95, 3, 16, 1, true), mat); collar.position.y = -0.5; head.add(collar);
-    const throat = new THREE.Mesh(new THREE.CircleGeometry(R * 0.92, 16).rotateX(-Math.PI / 2), new PaintedBasic({ color: 0x1a0504, side: THREE.DoubleSide })); throat.position.y = 0.2; head.add(throat);
-    const petalMat = new WornMaterial({ map: mat.map, color: 0xb89a74, side: THREE.DoubleSide, flatShading: true });
-    this.petals = [];
-    for (let k = 0; k < 3; k++) {
-      const pv = new THREE.Group(); pv.rotation.y = (k / 3) * Math.PI * 2; head.add(pv);
-      const hinge = new THREE.Group(); hinge.position.set(0, 0.8, R * 0.85); pv.add(hinge);
-      const petal = new THREE.Mesh(new THREE.ConeGeometry(R * 0.85, 9, 6, 1, true, 0, Math.PI * 0.66).translate(0, 4.5, 0), petalMat);
-      petal.rotation.y = Math.PI - Math.PI * 0.33; hinge.add(petal);
-      for (let t = 0; t < 5; t++) { const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1.4, 4), new WornMaterial({ color: 0xe8dcc0 })); tooth.position.set((t - 2) * 0.9, 1.5 + t % 2 * 2, -0.6); tooth.rotation.x = -1.2; hinge.add(tooth); }
-      this.petals.push(hinge);
-    }
-    const teethMat = new WornMaterial({ color: 0xe0d4b4 });
-    for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2 + ring * 0.2, r = R * (0.8 - ring * 0.25);
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.5, 4), teethMat);
-      tooth.position.set(Math.cos(a) * r, -0.3 - ring * 1.2, Math.sin(a) * r); tooth.lookAt(0, -2 - ring, 0); tooth.rotateX(Math.PI / 2);
-      head.add(tooth);
+    const asset = bbModels.worm;
+    if (asset?.parts?.head && asset.parts?.segment && asset.parts?.tail) {
+      // Share cached geometry, materials, and 128x128 atlases across all segments and zones.
+      const prep = (src, cast) => {
+        const part = src.clone(true);
+        part.position.set(0, 0, 0);
+        part.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = cast;
+          o.receiveShadow = false;
+          o.userData.shared = true;
+        });
+        return part;
+      };
+      for (let i = 0; i < WCFG.segments; i++) {
+        const isTail = i === WCFG.segments - 1;
+        const m = prep(isTail ? asset.parts.tail : asset.parts.segment, i % 2 === 0);
+        const k = i / WCFG.segments, r = WCFG.radius * (1 - 0.45 * k * k);
+        m.scale.set(r, 1, r);
+        m.userData.r = r;
+        g.add(m);
+        this.segs.push(m);
+      }
+      // Wrap head mesh so online place(worms.head, row) keeps outer scale [1,1,1] intact.
+      const head = new THREE.Group();
+      const headModel = prep(asset.parts.head, true);
+      headModel.scale.setScalar(WCFG.radius);
+      head.add(headModel);
+      g.add(head);
+      this.head = head;
+      this.headModel = headModel;
+      this.petals = [];
+      this.bbWorm = true;
+    } else {
+      const mat = new WornMaterial({ map: ringTex(), color: 0xc8a880, flatShading: true });
+      const segGeo = new THREE.CylinderGeometry(1, 1.08, 2.8, 14, 1, true);
+      for (let i = 0; i < WCFG.segments; i++) {
+        const m = new THREE.Mesh(segGeo, mat), k = i / WCFG.segments, r = WCFG.radius * (1 - 0.45 * k * k);
+        m.scale.set(r, 1, r); m.castShadow = true; m.userData.r = r; g.add(m); this.segs.push(m);
+      }
+      // the head: a wide maw with three huge petals and rings of teeth
+      const head = new THREE.Group(); g.add(head); this.head = head;
+      const R = WCFG.radius * 1.1;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.95, 3, 16, 1, true), mat); collar.position.y = -0.5; head.add(collar);
+      const throat = new THREE.Mesh(new THREE.CircleGeometry(R * 0.92, 16).rotateX(-Math.PI / 2), new PaintedBasic({ color: 0x1a0504, side: THREE.DoubleSide })); throat.position.y = 0.2; head.add(throat);
+      const petalMat = new WornMaterial({ map: mat.map, color: 0xb89a74, side: THREE.DoubleSide, flatShading: true });
+      this.petals = [];
+      for (let k = 0; k < 3; k++) {
+        const pv = new THREE.Group(); pv.rotation.y = (k / 3) * Math.PI * 2; head.add(pv);
+        const hinge = new THREE.Group(); hinge.position.set(0, 0.8, R * 0.85); pv.add(hinge);
+        const petal = new THREE.Mesh(new THREE.ConeGeometry(R * 0.85, 9, 6, 1, true, 0, Math.PI * 0.66).translate(0, 4.5, 0), petalMat);
+        petal.rotation.y = Math.PI - Math.PI * 0.33; hinge.add(petal);
+        for (let t = 0; t < 5; t++) { const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1.4, 4), new WornMaterial({ color: 0xe8dcc0 })); tooth.position.set((t - 2) * 0.9, 1.5 + t % 2 * 2, -0.6); tooth.rotation.x = -1.2; hinge.add(tooth); }
+        this.petals.push(hinge);
+      }
+      const teethMat = new WornMaterial({ color: 0xe0d4b4 });
+      for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2 + ring * 0.2, r = R * (0.8 - ring * 0.25);
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.5, 4), teethMat);
+        tooth.position.set(Math.cos(a) * r, -0.3 - ring * 1.2, Math.sin(a) * r); tooth.lookAt(0, -2 - ring, 0); tooth.rotateX(Math.PI / 2);
+        head.add(tooth);
+      }
     }
     // the sand mound that moves under the dunes while it hunts
     this.mound = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new WornMaterial({ color: 0xa48e68, flatShading: true }));
@@ -204,6 +240,10 @@ export class SandWorms {
         this.audio.wormRoar(W.T);
         if (this.onShake) this.onShake(1.2);
         if (alive && !frozen && Math.hypot(px - W.T.x, pz - W.T.z) < 8.5 && this.onPlayerHit) this.onPlayerHit(WCFG.devour, 'worm');
+      }
+      if (this.headModel) {
+        const pulse = 1 + 0.04 * Math.abs(Math.sin(t * 4)) * (z.state === 'erupt' ? 1 : 0.2);
+        this.headModel.scale.setScalar(WCFG.radius * pulse);
       }
       this.petals.forEach((p, k) => { p.rotation.x = -0.25 - 0.6 * Math.abs(Math.sin(t * 2 + k)) * (z.state === 'erupt' ? 1 : 0.2); });
       // getting hit by the body as it crashes back down

@@ -2,7 +2,7 @@ import { createVoidField } from './void.js';
 import { paint, loadPaint, strokes, pigment, PaintedBasic, WornMaterial } from './paint.js';
 import * as THREE from '../lib/three.module.min.js';
 import { cities, cityWeight, planCities, buildBlock } from './wasteland.js';
-import { models, detailTerrain } from './model-pack.js';
+import { models, bbModels, detailTerrain } from './model-pack.js';
 import { clamp, lerp, smoothstep, hash2, mulberry32, mergeGeos, mergeUV, part, rayCircleT } from './util.js';
 import { makeCorpse, makeHangedBody } from './zombies.js';
 import { SPAWN, biomeWeights, desertWeight, wasteWeight, ringWeight, trailDist, edgeDist, dominantBiome, atmosphereAt } from './biomes.js';
@@ -878,13 +878,32 @@ export function createWorld(scene) {
   const treeMat = paint(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'tree', W.skyTime);
   const cityMat = new WornMaterial({ flatShading: true });
   const vcMat = new WornMaterial({ vertexColors: true, flatShading: true });
+  const firstBBMesh = (key) => {
+    let hit = null;
+    if (bbModels[key]?.group) bbModels[key].group.traverse((o) => { if (!hit && o.isMesh) hit = o; });
+    return hit;
+  };
+  const pineMesh = firstBBMesh('pine'), deadMesh = firstBBMesh('dead_tree'), twistedMesh = firstBBMesh('twisted_tree');
+  const thornMesh = firstBBMesh('thorn_bush'), fernMesh = firstBBMesh('fern'), fungalMesh = firstBBMesh('fungal_cluster'), grassMesh = firstBBMesh('dry_grass');
+  const lanternBodyMesh = bbModels.lantern_post?.parts?.lantern_body ?? null;
+  const lanternGlassMesh = bbModels.lantern_post?.parts?.lantern_glass ?? null;
+  const pineMat = pineMesh?.material ?? null;
+  const deadMat = deadMesh?.material ?? null;
+  const twistedMat = twistedMesh?.material ?? null;
+  const thornMat = thornMesh?.material ?? null;
+  const fernMat = fernMesh?.material ?? null;
+  const fungalMat = fungalMesh?.material ?? null;
+  const grassMat = grassMesh?.material ?? null;
+  const lanternBodyMat = lanternBodyMesh?.material ?? null;
+  const lanternGlassMat = lanternGlassMesh?.material ?? null;
   W.setRainTint = (wet) => {
     groundMat.color.setScalar(1 - wet * 0.32);
     groundMat.specular.setScalar(0.018 + wet * 0.065);
     treeMat.color.setScalar(1 - wet * 0.17);
     vcMat.color.setScalar(1 - wet * 0.17);
+    for (const m of [pineMat, deadMat, twistedMat, thornMat, fernMat, fungalMat, grassMat, lanternBodyMat]) if (m) m.color.setScalar(1 - wet * 0.17);
   };
-  const treeGeo = models.pine ?? (() => {
+  const treeGeo = pineMesh?.geometry ?? models.pine ?? (() => {
     const parts = [{ geo: new THREE.CylinderGeometry(0.17, 0.32, 3.2, 6).translate(0, 1.6, 0), color: 0x3a281a }];
     [[2.5, 3.2, 1.7], [2.1, 3.0, 3.5], [1.7, 2.8, 5.3], [1.25, 2.6, 7.0], [0.8, 2.4, 8.7]].forEach(([r, h, y], i) => {
       parts.push({ geo: new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0), color: new THREE.Color(0x0f2c1a).lerp(new THREE.Color(0x1d4a2a), i / 4).getHex() });
@@ -922,7 +941,7 @@ export function createWorld(scene) {
     return mergeGeos(parts);
   };
   const ancientGeo = ancientTree(true), ancientLowGeo = ancientTree(false);
-  const deadTreeGeo = models.dead_tree ?? mergeGeos([
+  const deadTreeGeo = deadMesh?.geometry ?? models.dead_tree ?? mergeGeos([
     { geo: new THREE.CylinderGeometry(0.16, 0.34, 7.5, 6).translate(0, 3.75, 0), color: 0x2e2620 },
     { geo: new THREE.CylinderGeometry(0.06, 0.13, 2.6, 5).rotateZ(-Math.PI / 2 + 0.12).translate(1.25, 5.05, 0), color: 0x2e2620 },
     { geo: new THREE.CylinderGeometry(0.04, 0.09, 1.8, 5).rotateZ(0.9).translate(-0.7, 5.9, 0.1), color: 0x2a221c },
@@ -956,7 +975,7 @@ export function createWorld(scene) {
     { geo: new THREE.IcosahedronGeometry(0.5, 0).translate(0.55, 0.38, 0.2), color: 0x234a24 },
     { geo: new THREE.IcosahedronGeometry(0.45, 0).translate(-0.45, 0.35, -0.25), color: 0x16301a },
   ]);
-  const fernGeo = models.fern ?? mergeGeos(Array.from({ length: 7 }, (_, i) => {
+  const fernGeo = fernMesh?.geometry ?? models.fern ?? mergeGeos(Array.from({ length: 7 }, (_, i) => {
     const a = i * 2.39996;
     return { geo: new THREE.PlaneGeometry(0.7, 1.8, 1, 3).rotateX(-0.56).translate(0, 0.55, 0.63).rotateY(a),
       color: i % 2 ? 0x375b31 : 0x25452c };
@@ -1618,7 +1637,7 @@ export function createWorld(scene) {
     // trees and dead trees: matrices are stored, and re-split every few metres into a full-detail
     // set (near), a low-poly set (mid range) and nothing at all beyond the fog
     const lods = [];
-    const makeLod = (T, nearGeo, farGeo, yOff) => {
+    const makeLod = (T, nearGeo, farGeo, yOff, nearMat = vcMat) => {
       if (!T.length) return;
       const n = T.length, mats = new Float32Array(n * 16), cols = new Float32Array(n * 3), xs = new Float32Array(n), zs = new Float32Array(n);
       T.forEach((t, i) => {
@@ -1626,27 +1645,31 @@ export function createWorld(scene) {
         m4.compose(p4, q4, s4); m4.toArray(mats, i * 16);
         const tint = t.tint || 1; cols[i * 3] = tint; cols[i * 3 + 1] = tint; cols[i * 3 + 2] = tint; xs[i] = t.x; zs[i] = t.z;
       });
-      const mk = (geo, shadow) => {
-        const m = new THREE.InstancedMesh(geo, nearGeo === models.thorn_bush ? vcMat : treeMat, n);
+      const mk = (geo, mat, shadow) => {
+        const m = new THREE.InstancedMesh(geo, mat, n);
         m.userData.loose = true;
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.boundingSphere = new THREE.Sphere(new THREE.Vector3(-HALF + cx * CH + CH / 2, 8, -HALF + cz * CH + CH / 2), nearGeo === ancientGeo ? 105 : 82);
         m.castShadow = shadow; m.receiveShadow = true; m.count = 0;
+        if (mat !== vcMat) m.userData.shared = true;
         g.add(m); return m;
       };
-      lods.push({ n, mats, cols, xs, zs, near: mk(nearGeo, true), far: mk(farGeo, false) });
+      lods.push({ n, mats, cols, xs, zs, near: mk(nearGeo, nearMat, true), far: mk(farGeo, vcMat, false) });
     };
-    makeLod(D.trees.filter((t) => t.q < frac && !t.radius), treeGeo, treeLowGeo, -0.2);
+    makeLod(D.trees.filter((t) => t.q < frac && !t.radius), treeGeo, treeLowGeo, -0.2, pineMat || vcMat);
     makeLod(D.trees.filter((t) => t.q < frac && t.radius), ancientGeo, ancientLowGeo, -0.1);
-    const twisted = t => models.twisted_tree && hash2(t.x, t.z, 574) < 0.45;
-    makeLod(D.deadTrees.filter(t => !twisted(t)), deadTreeGeo, deadTreeLowGeo, -0.15);
-    makeLod(D.deadTrees.filter(twisted), models.twisted_tree, deadTreeLowGeo, -0.15);
-    if (models.thorn_bush) {
+    const twistedGeo = twistedMesh?.geometry ?? models.twisted_tree;
+    const twisted = t => twistedGeo && hash2(t.x, t.z, 574) < 0.45;
+    makeLod(D.deadTrees.filter(t => !twisted(t)), deadTreeGeo, deadTreeLowGeo, -0.15, deadMat || vcMat);
+    makeLod(D.deadTrees.filter(twisted), twistedGeo, deadTreeLowGeo, -0.15, twistedMat || vcMat);
+    const thornGeo = thornMesh?.geometry ?? models.thorn_bush;
+    if (thornGeo) {
       makeLod(D.bushes.map(b => ({ ...b, ry: b.a, radius: b.s * 1.1, height: b.s * 0.85, tint: b.t })),
-        models.thorn_bush, bushGeo, -0.05);
+        thornGeo, bushGeo, -0.05, thornMat || vcMat);
     } else add(inst(bushGeo, vcMat, D.bushes, (b) => { p4.set(b.x, hgt(b.x, b.z) - 0.05, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s * 1.1, b.s * 0.85, b.s * 1.1); m4.compose(p4, q4, s4); c4.setScalar(b.t); b.__c = 1; return true; }));
-    if (models.dry_grass) add(inst(models.dry_grass, dryMat, D.dryBushes, b => {
+    const grassGeo = grassMesh?.geometry ?? models.dry_grass;
+    if (grassGeo) add(inst(grassGeo, grassMat || dryMat, D.dryBushes, b => {
       const x = b.x + 0.55;
       p4.set(x, hgt(x, b.z), b.z); q4.setFromAxisAngle(UP, b.a); s4.setScalar(b.s);
       m4.compose(p4, q4, s4); return true;
@@ -1663,8 +1686,9 @@ export function createWorld(scene) {
       q4.setFromAxisAngle(UP, r.e[1]); s4.set(r.sx * 0.63, r.sy * 0.28, r.sz * 0.62);
       m4.compose(p4, q4, s4); return true;
     }, false));
+    const fungalGeo = fungalMesh?.geometry ?? models.fungal_cluster;
     const colonies = [];
-    if (wm && models.fungal_cluster) {
+    if (wm && fungalGeo) {
       const rng = seeded(cx,cz,794);
       for (let i = 0; i < CH*CH/10; i++) {
         const x = cx*CH-HALF+rng()*CH, z = cz*CH-HALF+rng()*CH;
@@ -1675,21 +1699,36 @@ export function createWorld(scene) {
         }
       }
     }
-    if (models.fungal_cluster) add(inst(models.fungal_cluster, vcMat,
+    if (fungalGeo) add(inst(fungalGeo, fungalMat || vcMat,
       D.trees.filter(t => t.q < frac && !t.radius && hash2(t.x,t.z,792) < 0.08).concat(colonies), t => {
         const x = t.bank ? t.x : t.x + 0.65 * t.s;
         p4.set(x, hgt(x, t.z), t.z); q4.setFromAxisAngle(UP, t.ry); s4.setScalar(t.s);
         m4.compose(p4, q4, s4); return true;
       }, false));
     const ferns = D.bushes.filter((b) => hash2(b.x, b.z, 423) < (deepForest(b.x, b.z) > 0.5 ? 0.38 : 0.14));
-    add(inst(fernGeo, vcMat, ferns, (b) => {
+    add(inst(fernGeo, fernMat || vcMat, ferns, (b) => {
       p4.set(b.x + 0.45, hgt(b.x + 0.45, b.z), b.z);
       q4.setFromAxisAngle(UP, b.a); s4.setScalar(b.s * 0.78); m4.compose(p4, q4, s4); return true;
     }, false));
     add(inst(logGeo, vcMat, D.logs, (l) => { p4.set(l.x, hgt(l.x, l.z) + 0.28 * (l.size ?? 1), l.z); q4.setFromAxisAngle(UP, l.a); s4.setScalar(l.size ?? 1); m4.compose(p4, q4, s4); return true; }));
     add(inst(reedGeo, vcMat, D.reeds, (r) => { p4.set(r.x, hgt(r.x, r.z), r.z); q4.setFromAxisAngle(UP, r.a); s4.set(r.s, r.s, r.s); m4.compose(p4, q4, s4); return true; }, false));
     add(inst(decalGeo, bloodMat, D.blood, (b) => { p4.set(b.x, (b.y ?? hgt(b.x, b.z)) + 0.04, b.z); q4.setFromAxisAngle(UP, b.a); s4.set(b.s, 1, b.s); m4.compose(p4, q4, s4); return true; }, false));
-    add(inst(lanternGeo, vcMat, D.lanterns, (l) => { p4.set(l.x, hgt(l.x, l.z) - 0.05, l.z); q4.setFromAxisAngle(UP, l.a); s4.set(1, 1, 1); m4.compose(p4, q4, s4); if (l.lit) c4.setRGB(1.6, 1.15, 0.55); else c4.setRGB(0.25, 0.22, 0.2); l.__c = 1; return true; }, false));
+    if (lanternBodyMesh && D.lanterns.length) {
+      const litL = D.lanterns.filter((l) => l.lit);
+      const unlitL = D.lanterns.filter((l) => !l.lit);
+      const placeLantern = (l, litTint) => {
+        p4.set(l.x, hgt(l.x, l.z) - 0.05, l.z); q4.setFromAxisAngle(UP, l.a); s4.set(1, 1, 1); m4.compose(p4, q4, s4);
+        if (litTint !== undefined) { c4.setScalar(litTint); l.__c = 1; } else delete l.__c;
+        return true;
+      };
+      if (litL.length) {
+        add(inst(lanternBodyMesh.geometry, lanternBodyMat, litL, (l) => placeLantern(l, 1.0), false));
+        if (lanternGlassMesh) add(inst(lanternGlassMesh.geometry, lanternGlassMat, litL, (l) => placeLantern(l), false));
+      }
+      if (unlitL.length) add(inst(lanternBodyMesh.geometry, lanternBodyMat, unlitL, (l) => placeLantern(l, 0.36), false));
+    } else {
+      add(inst(lanternGeo, vcMat, D.lanterns, (l) => { p4.set(l.x, hgt(l.x, l.z) - 0.05, l.z); q4.setFromAxisAngle(UP, l.a); s4.set(1, 1, 1); m4.compose(p4, q4, s4); if (l.lit) c4.setRGB(1.6, 1.15, 0.55); else c4.setRGB(0.25, 0.22, 0.2); l.__c = 1; return true; }, false));
+    }
     for (const l of D.lanterns) if (l.lit) {
       const sp = new THREE.Sprite(lanternGlowMat); sp.scale.set(1.5, 1.5, 1);
       sp.position.set(l.x + Math.cos(l.a) * 0.38, hgt(l.x, l.z) + 1.55, l.z - Math.sin(l.a) * 0.38);
@@ -1935,6 +1974,7 @@ export function createWorld(scene) {
     return null;
   };
   W.setQuality = (q, renderer, px = SPAWN.x, pz = SPAWN.z) => {
+    W.lowQuality = !!q.low;
     W.treeFrac = q.treeFrac;
     groundMat.bumpScale = q.shadows ? 0.022 : 0;
     W.viewDist = q.fog;
@@ -1959,12 +1999,12 @@ export function createWorld(scene) {
     riverTime.value += dt;
     W.time = t;
     W.skyTime.value = t;
-    W.strands.visible = W.wasteSky.value > 0;
+    W.strands.visible = !W.lowQuality && W.wasteSky.value > 0;
     W.sky.position.set(px, py, pz);
-    if (W.wasteSky.value > 0 && !updateDragons) {
+    if (!W.lowQuality && W.wasteSky.value > 0 && !updateDragons) {
       updateDragons = createDragons(W.sky, W.wasteSky, W.domeMat.color);
     }
-    updateDragons?.(t);
+    updateDragons?.(t, !W.lowQuality);
     moon.target.position.set(px, py, pz);
     moon.position.set(px + moonDir.x * 120, py + moonDir.y * 120, pz + moonDir.z * 120);
     redMoon.target.position.set(px, py, pz); redMoon.position.set(px + redDir.x * 120, py + redDir.y * 120, pz + redDir.z * 120);
