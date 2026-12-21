@@ -520,8 +520,16 @@ export function createDesert(ctx) {
   }
   function propMesh(p, F) {
     if (p.type === 'pillar') { const m = new THREE.Mesh(cylUV(p.r, p.h, 12, 5), M.carved); m.position.set(p.lx, F + p.h / 2, p.lz); m.castShadow = true; m.userData.own = true; return m; }
-    if (p.type === 'statue') { const m = new THREE.Mesh(statueGeo(), M.vc); m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.scale.setScalar(p.s || 1.25); m.castShadow = true; m.userData.own = true; return m; }
-    if (p.type === 'sarc') { const m = new THREE.Mesh(sarcGeo(), M.vc); m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.userData.own = true; return m; }
+    if (p.type === 'statue') {
+      const m = cloneBbModel('pyramid_statue', { castShadow: (o) => !o.material?.emissiveMap });
+      if (m) { m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; m.scale.setScalar(p.s || 1.25); return m; }
+      const fb = new THREE.Mesh(statueGeo(), M.vc); fb.position.set(p.lx, F, p.lz); fb.rotation.y = p.ry || 0; fb.scale.setScalar(p.s || 1.25); fb.castShadow = true; fb.userData.own = true; return fb;
+    }
+    if (p.type === 'sarc') {
+      const m = cloneBbModel('sarcophagus', { castShadow: (o) => !o.material?.emissiveMap });
+      if (m) { m.position.set(p.lx, F, p.lz); m.rotation.y = p.ry || 0; return m; }
+      const fb = new THREE.Mesh(sarcGeo(), M.vc); fb.position.set(p.lx, F, p.lz); fb.rotation.y = p.ry || 0; fb.userData.own = true; return fb;
+    }
     if (p.type === 'throne') {
       const m = new THREE.Mesh(mergeUV([boxUV(6, 1, 6, 4).translate(0, 0.5, 0), boxUV(4.6, 1, 4.6, 4).translate(0, 1.5, 0), boxUV(3.6, 0.8, 3, 3).translate(0, 2.4, 0), boxUV(3.6, 5.5, 0.8, 3).translate(0, 4.75, 1.4), boxUV(0.6, 1.6, 3, 3).translate(1.6, 3.2, 0), boxUV(0.6, 1.6, 3, 3).translate(-1.6, 3.2, 0)]), M.carved);
       m.rotation.y = 3 * Math.PI / 4; m.scale.setScalar(G.throneScale); m.position.set(p.lx, F, p.lz); m.userData.own = true; return m;

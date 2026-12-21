@@ -589,22 +589,28 @@ for (const [name, maxBytes, maxTris, minH, maxH] of [
   });
 }
 
-test('ritual_altar.glb decodes within low-end landmark budget', async () => {
-  const file = await readFile(new URL('../lib/models/ritual_altar.glb', import.meta.url));
-  assert.ok(file.byteLength <= 46080, `ritual_altar.glb too large: ${file.byteLength} bytes`);
-  const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-  const asset = decodeBlockbenchModel(bytes, { name: 'ritual_altar', preserveGroups: false, pixelArt: true });
-  assert.ok(asset.stats.triangles <= 350, `ritual_altar too many tris: ${asset.stats.triangles}`);
-  assert.ok(asset.stats.drawCalls <= 2, `ritual_altar too many draw calls: ${asset.stats.drawCalls}`);
-  assert.ok(asset.materials.length <= 2, `ritual_altar too many materials: ${asset.materials.length}`);
-  assert.equal(asset.textures.length, 2, `ritual_altar expected 2 textures (base + emissive), got ${asset.textures.length}`);
-  for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
-    assert.ok(Number.isFinite(v), 'non-finite bound');
-  }
-  assert.ok(Math.abs(asset.stats.minY) < 0.05, `altar plinth should rest near Y=0, got minY=${asset.stats.minY}`);
-  assert.ok(asset.stats.size[1] >= 0.9 && asset.stats.size[1] <= 1.3, `unexpected height ${asset.stats.size[1]}`);
-  disposeModelAsset(asset);
-});
+for (const [name, maxBytes, maxTris, minH, maxH] of [
+  ['ritual_altar', 46080, 350, 0.9, 1.3],
+  ['sarcophagus', 43008, 320, 1.1, 1.45],
+  ['pyramid_statue', 43008, 320, 3.8, 4.4],
+]) {
+  test(`${name}.glb decodes within low-end landmark budget`, async () => {
+    const file = await readFile(new URL(`../lib/models/${name}.glb`, import.meta.url));
+    assert.ok(file.byteLength <= maxBytes, `${name}.glb too large: ${file.byteLength} bytes`);
+    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+    const asset = decodeBlockbenchModel(bytes, { name, preserveGroups: false, pixelArt: true });
+    assert.ok(asset.stats.triangles <= maxTris, `${name} too many tris: ${asset.stats.triangles}`);
+    assert.ok(asset.stats.drawCalls <= 2, `${name} too many draw calls: ${asset.stats.drawCalls}`);
+    assert.ok(asset.materials.length <= 2, `${name} too many materials: ${asset.materials.length}`);
+    assert.equal(asset.textures.length, 2, `${name} expected 2 textures (base + emissive), got ${asset.textures.length}`);
+    for (const v of [...asset.stats.size, asset.stats.minY, asset.stats.maxY]) {
+      assert.ok(Number.isFinite(v), 'non-finite bound');
+    }
+    assert.ok(Math.abs(asset.stats.minY) < 0.05, `${name} base should rest near Y=0, got minY=${asset.stats.minY}`);
+    assert.ok(asset.stats.size[1] >= minH && asset.stats.size[1] <= maxH, `${name} unexpected height ${asset.stats.size[1]}`);
+    disposeModelAsset(asset);
+  });
+}
 
 test('all Blockbench GLB models embed non-blank PNG textures', async () => {
   for (const name of bbModelNames) {
