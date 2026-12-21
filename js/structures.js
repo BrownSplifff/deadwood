@@ -650,17 +650,25 @@ export function createDesert(ctx) {
     }
     for (const s of cp.stones) {
       const x = s.x - cp.x, z = s.z - cp.z, a = Math.atan2(-x, -z);
-      box(.9, s.h, .6, x, s.h / 2 - .1, z, 0x645859, a);
-      box(1.08, .32, .85, x, .16, z, ash, a);
-      for (const y of [.44, s.h - .24]) box(.96, .09, .66, x, y, z, brass, a);
-      add(new THREE.ConeGeometry(.68, .59, 4).rotateY(a + Math.PI / 4).translate(x, s.h + .17, z), ash);
-      // Inset red panels with a golden eye and vertical stem.
-      const panel = (geo, color) => add(geo.rotateY(a).translate(x, s.h * .53, z), color);
-      panel(new THREE.BoxGeometry(.63, 1.25, .04).translate(0, 0, .306), wine);
-      panel(new THREE.TorusGeometry(.2, .032, 4, 12).scale(1, .75, 1).translate(0, .21, .35), brass);
-      panel(new THREE.OctahedronGeometry(.104).scale(.68, 1, .65).translate(0, .21, .36), ivory);
-      panel(new THREE.BoxGeometry(.048, .49, .04).translate(0, -.19, .35), brass);
-      panel(new THREE.BoxGeometry(.27, .04, .04).translate(0, -.14, .35), brass);
+      const stone = cloneBbModel('standing_stone', { castShadow: (o) => !o.material?.emissiveMap });
+      if (stone) {
+        stone.position.set(x, 0, z);
+        stone.rotation.y = a;
+        stone.scale.set(1, (s.h + 0.465) / 3.0, 1);
+        g.add(stone);
+      } else {
+        box(.9, s.h, .6, x, s.h / 2 - .1, z, 0x645859, a);
+        box(1.08, .32, .85, x, .16, z, ash, a);
+        for (const y of [.44, s.h - .24]) box(.96, .09, .66, x, y, z, brass, a);
+        add(new THREE.ConeGeometry(.68, .59, 4).rotateY(a + Math.PI / 4).translate(x, s.h + .17, z), ash);
+        // Inset red panels with a golden eye and vertical stem.
+        const panel = (geo, color) => add(geo.rotateY(a).translate(x, s.h * .53, z), color);
+        panel(new THREE.BoxGeometry(.63, 1.25, .04).translate(0, 0, .306), wine);
+        panel(new THREE.TorusGeometry(.2, .032, 4, 12).scale(1, .75, 1).translate(0, .21, .35), brass);
+        panel(new THREE.OctahedronGeometry(.104).scale(.68, 1, .65).translate(0, .21, .36), ivory);
+        panel(new THREE.BoxGeometry(.048, .49, .04).translate(0, -.19, .35), brass);
+        panel(new THREE.BoxGeometry(.27, .04, .04).translate(0, -.14, .35), brass);
+      }
     }
     for (const t of cp.tents) {
       const x = t.x - cp.x, z = t.z - cp.z;
