@@ -33,6 +33,9 @@ type Member = {
   budget: number;
   refill: number;
   chat: number;
+  rttMs?: number;
+  pingId?: number;
+  pingAt?: number;
 };
 class Expedition extends Room {
   members = new Map<string, Member>();
@@ -42,6 +45,7 @@ class Expedition extends Room {
   initialized = false;
   worker?: Worker;
   worldKey = '';
+  pingTimer?: ReturnType<typeof setInterval>;
   settings = { seed: 1337, level: 'Standard', ff: false, late: true, loss: false };
 
   async onCreate(options: any) {
@@ -73,6 +77,19 @@ class Expedition extends Room {
     } while (codes.has(this.roomId));
     codes.add(this.roomId);
     await this.setPrivate(true);
+    this.pingTimer = setInterval(() => {
+      if (!this.started) return;
+      const now = performance.now();
+      for (const client of this.clients) {
+        const m = this.members.get(client.sessionId);
+        if (!m?.online) continue;
+        const pid = ((m.pingId || 0) + 1) | 0;
+        m.pingId = pid;
+        m.pingAt = now;
+        client.send('srvping', pid);
+      }
+    }, 2000);
+    this.pingTimer.unref?.();
     this.onMessage('*', (client, type, data) => {
       const id = client.sessionId,
         member = this.members.get(id);
@@ -111,6 +128,14 @@ class Expedition extends Room {
         } else return;
         this.roster();
       } else if (type === 'ping' && Number.isFinite(data)) client.send('pong', data);
+      else if (type === 'srvpong' && Number.isInteger(data) && member.pingAt && data === member.pingId) {
+        const sample = now - member.pingAt;
+        member.pingAt = 0;
+        if (sample >= 0 && sample < 5000) {
+          member.rttMs = member.rttMs === undefined ? sample : member.rttMs + (sample - member.rttMs) * 0.3;
+          this.worker?.postMessage({ id, type: 'rtt', data: { rttMs: member.rttMs } });
+        }
+      }
       else if (type === 'chat' && typeof data === 'string' && now - member.chat > 700) {
         const line = data
           .replace(/[<>\p{C}]/gu, '')
@@ -150,6 +175,7 @@ class Expedition extends Room {
       capacity: this.maxClients,
       started: this.started,
       initialized: this.initialized,
+      dev: process.env.DEADWOOD_DEV === '1',
       ...this.settings,
     });
   }
@@ -204,6 +230,7 @@ class Expedition extends Room {
     this.roster();
   }
   async onDispose() {
+    if (this.pingTimer) clearInterval(this.pingTimer);
     codes.delete(this.roomId);
     if (this.worker && this.worldKey) {
       const worker = this.worker;

@@ -23,6 +23,8 @@ import { Railway } from './railway.js';
 import { Weather } from './weather.js';
 import { Suspense } from './suspense.js';
 import { Lurker } from './lurker.js';
+import { createDevConsole, isConsoleOpen } from './dev-console.js';
+import { clampDt } from './net-smooth.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -35,7 +37,7 @@ const QUALITY = {
   medium: { pr: 1,    shadows: 1024, treeFrac: 0.75, lodNear: 38, grassDensity: 2, grassRadius: 34, fog: 78, maxZ: 5, ambient: 2, zShadow: false, particles: 250, mist: 16 },
   high:   { pr: Math.min(dpr, 1.5), shadows: 2048, treeFrac: 1, lodNear: 54, grassDensity: 3, grassRadius: 46, fog: 102, maxZ: 7, ambient: 2, zShadow: true, particles: 320, mist: 26 },
 };
-const settings = { sens: 1, vol: 0.8, quality: 'medium' };
+const settings = { sens: 1, vol: 0.8, quality: 'medium', showPerf: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('deadwood-settings') || '{}')); } catch (e) { /* ignore */ }
 if (!QUALITY[settings.quality]) settings.quality = 'medium';
 const saveSettings = () => { try { localStorage.setItem('deadwood-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
@@ -112,6 +114,7 @@ const vstate = VILLAGES.map((v) => ({ v, populated: false }));
 const weapon = new Weapon({
   camera, world, zombies, fx, audio, player, muzzleLight,
   hooks: {
+    isBlocked: () => isConsoleOpen(),
     dmgMul: () => 1 + 0.3 * G.infection,
     hearing: () => weather.hearing,
     extraRay: (o, d, maxT) => extraRay(o, d, maxT),
@@ -195,10 +198,19 @@ function syncSettingsUI() {
   document.querySelectorAll('.set-sens').forEach((i) => { i.value = settings.sens; i.nextElementSibling.textContent = (+settings.sens).toFixed(2); });
   document.querySelectorAll('.set-vol').forEach((i) => { i.value = settings.vol; i.nextElementSibling.textContent = Math.round(settings.vol * 100) + '%'; });
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.q === settings.quality));
+  document.querySelectorAll('.set-perf').forEach((c) => { c.checked = !!settings.showPerf; });
 }
 document.addEventListener('input', (e) => {
   if (e.target.classList.contains('set-sens')) { settings.sens = +e.target.value; syncSettingsUI(); saveSettings(); }
   if (e.target.classList.contains('set-vol')) { settings.vol = +e.target.value; audio.setVolume(settings.vol); syncSettingsUI(); saveSettings(); }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.classList.contains('set-perf')) {
+    settings.showPerf = !!e.target.checked;
+    devConsole?.setPerfHud(settings.showPerf);
+    syncSettingsUI();
+    saveSettings();
+  }
 });
 document.addEventListener('click', (e) => {
   const test = e.target.closest('.test-audio');
@@ -350,7 +362,9 @@ function tryUltimate(kind) {
   else ultimates.play(castUltimate(player, inventory, zombies, kind, [npcs], cultistKill));
 }
 const hands = handControls(tryUltimate, () => G.mode === 'playing' && !document.hidden, lookAround);
+let devConsole = null;
 addEventListener('keydown', (e) => {
+  if (devConsole?.handleKeyDown(e)) return;
   if (e.code === 'Escape' && (!$('controls').classList.contains('hidden') || !$('settings').classList.contains('hidden'))) {
     e.preventDefault();
     showScreen(G.mode === 'paused' ? 'pause' : 'menu');
@@ -404,7 +418,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('mousedown', (e) => {
-  if (G.mode !== 'playing') return;
+  if (G.mode !== 'playing' || isConsoleOpen()) return;
   if (G.chat || G.down || G.waiting) return;
   if (e.button === 0) G.mouseDown = true;
   if (e.button === 2) G.adsHeld = true;
@@ -413,10 +427,10 @@ addEventListener('mouseup', (e) => {
   if (e.button === 0) G.mouseDown = false;
   if (e.button === 2) G.adsHeld = false;
 });
-addEventListener('wheel', (e) => { if (G.mode === 'playing') weapon.cycle(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+addEventListener('wheel', (e) => { if (G.mode === 'playing' && !isConsoleOpen()) weapon.cycle(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
-  if (G.mode !== 'playing') return;
+  if (G.mode !== 'playing' || isConsoleOpen()) return;
   if (!G.noLock && document.pointerLockElement !== canvas) return;
   const dx = e.movementX || 0, dy = e.movementY || 0;
   if (Math.abs(dx) > 300 || Math.abs(dy) > 300) return;
@@ -442,7 +456,8 @@ function replaceBattery() {
 }
 const fd = new THREE.Vector3();
 function updateFlashlight(dt) {
-  if (G.flashOn && G.battery > 0) G.battery = Math.max(0, G.battery - (100 / CFG.batteryLife) * dt);
+  if (devConsole?.state.ammo) G.battery = 100;
+  else if (G.flashOn && G.battery > 0) G.battery = Math.max(0, G.battery - (100 / CFG.batteryLife) * dt);
   if (G.battery <= 0 && G.flashOn) { G.flashOn = false; showPromptFlash('Battery dead — press B to replace'); }
   flashlight.visible = G.flashOn;
   if (!G.flashOn) return;
@@ -804,8 +819,9 @@ function updateAtmosphere(dt) {
   world.hemi.color.setHex(0x7a9ae0).lerp(ritualHemi,cult);
   world.moon.color.setHex(0xb4caff).lerp(ritualMoon,cult);
   G.ringW = A.weights.hanging; G.desertW = A.weights.desert;
-  const target = world.darkness(px, pz) * A.darkSectors;
-  G.dark = damp(G.dark, target, 0.7, dt);
+  const timeOv = devConsole?.state.timeOverride;
+  const target = timeOv !== null && timeOv !== undefined ? timeOv : world.darkness(px, pz) * A.darkSectors;
+  G.dark = timeOv !== null && timeOv !== undefined ? timeOv : damp(G.dark, target, 0.7, dt);
   const k = G.dark;
   world.hemi.intensity = A.hemi * lerp(1, 0.045, k);
   world.moon.intensity = A.moon * lerp(1, 0.02, k) * (1 - 0.38 * world.canopyCover(player.pos.x, player.pos.z));
@@ -866,6 +882,7 @@ function updateAtmosphere(dt) {
 function damagePlayer(dmg, kind = 'zombie') {
   if (G.online) return;
   if (G.mode !== 'playing' || G.transformT) return;
+  if (devConsole?.state.god) { player.health = PCFG.maxHealth; return; }
   G.cause = { toxic: 'Poisoned by toxic water', worm: 'Devoured by a sand worm', dog: 'Mauled by infected dogs', acid: 'Dissolved by acid', mummy: 'Torn apart by the Ancient Mummy', slam: 'Crushed by the Ancient Mummy', grab: 'Strangled by bandages', bandage: 'Lashed by the Ancient Mummy', cultist: 'Sacrificed by cultists', cultistMagic: 'Struck down by cultist magic' }[kind] || 'Killed by the dead';
   G.lastDamage = G.survive;
   if (animals.mount && ['worm', 'dog', 'acid'].includes(kind)) damageCompanion(dmg * 0.75);
@@ -1243,12 +1260,17 @@ function updatePlaying(dt) {
     player.pos.x += Math.cos(player.yaw) * 1.3; player.pos.z -= Math.sin(player.yaw) * 1.3;
     world.resolve(player.pos, PCFG.radius);
   }
+  const dev = devConsole?.state;
   const mount = animals.mount;
+  weapon.unlimitedAmmo = !!dev?.ammo;
+  G.simLag = dev?.simLag || 0;
   player.update(dt, keys, {
     onToxicDamage: dmg => damagePlayer(dmg, 'toxic'),
     mount: mount ? { ...SPECIES[mount.species], bonus: stats(mount).speed } : null,
-    canMove: !G.down && !G.chat && !G.grabbed && !G.transformT, aiming, firing: G.mouseDown, scoped: weapon.scoped,
-    speedMul: 1 + 0.3 * inf, weatherSpeed: weather.movement,
+    canMove: !G.down && !G.chat && !G.grabbed && !G.transformT && !isConsoleOpen(), aiming, firing: G.mouseDown && !isConsoleOpen(), scoped: weapon.scoped,
+    speedMul: (1 + 0.3 * inf) * (dev?.speed ?? 1), weatherSpeed: weather.movement,
+    unlimitedStamina: !!dev?.stamina,
+    fly: !!dev?.fly,
     onStep: (sprinting) => {
       if (!G.online && sprinting) zombies.alert(player.pos.x, player.pos.z, 8 * weather.hearing, false);
       if (coach) audio.railStep(player.pos);
@@ -1387,7 +1409,8 @@ function updateMenu(dt) {
 
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = clampDt(rawDt, 0.05);
   G.T += dt;
   switch (G.mode) {
     case 'playing': if (!G.waiting) updatePlaying(dt); break;
@@ -1398,6 +1421,7 @@ function frame() {
   if (G.online) multiplayer.update(dt);
   if (mummy.m) mummy.visions(player, G.T, dt);
   skyWildlife.update(G.mode === 'menu' ? G.T : G.survive, camera.position, G.online ? G.skyDeaths : undefined);
+  devConsole?.updateStats(rawDt);
   renderer.clear();
   renderer.render(scene, camera);
   ultimates.render(renderer, camera);
@@ -1451,13 +1475,150 @@ applyQuality(settings.quality);
 $('btn-continue').onclick = () => campaign.continue();
 multiplayer = setupMultiplayer({scene,ultimates,G,world,player,minimap,startGame,showScreen,toMenu,keys,weapon,inventory,
   zombies,animals,mummy,railway,hanging,npcs,dogs,worms,supplies,addSupply,weather,campaign,applyQuality,settings,toast,SEED});
+const DEV_DESTS = {
+  spawn: () => ({ x: SPAWN.x, z: SPAWN.z }),
+  forest: () => ({ x: CAMP.x, z: CAMP.z }),
+  desert: () => ({ x: 760, z: 0 }),
+  pyramid: () => ({ x: DESERT_PLAN.great.x - DESERT_PLAN.great.A - 18, z: DESERT_PLAN.great.z }),
+  cult: () => ({ x: DESERT_PLAN.camps[0].x, z: DESERT_PLAN.camps[0].z + 18 }),
+  wasteland: () => ({ x: -380, z: -647 }),
+};
+function devTeleport(x, z, label) {
+  const y = world.hgt(x, z);
+  player.pos.set(x, y, z);
+  player.vx = player.vy = player.vz = 0;
+  player.onGround = true;
+  world.updateChunks(x, z, true);
+  return 'Teleported to ' + label + ' (' + x.toFixed(1) + ', ' + y.toFixed(1) + ', ' + z.toFixed(1) + ')';
+}
+devConsole = createDevConsole({
+  isOnline: () => !!G.online,
+  isDevAllowed: () => !G.online || !!G.serverDev,
+  onOpen: () => {
+    for (const k in keys) keys[k] = false;
+    G.mouseDown = G.adsHeld = false;
+  },
+  onFlagsChange: (st) => {
+    weapon.unlimitedAmmo = !!st.ammo;
+    G.simLag = st.simLag;
+    if (st.god) player.health = PCFG.maxHealth;
+    if (st.stamina) { player.stamina = PCFG.maxStamina; player.exhausted = false; }
+    if (st.ammo) G.battery = 100;
+  },
+  heal: () => {
+    player.health = PCFG.maxHealth;
+    player.stamina = PCFG.maxStamina;
+    player.exhausted = false;
+    player.poison = 0;
+    G.battery = 100;
+    G.flashOn = true;
+  },
+  giveItem: (key, count) => {
+    const left = inventory.add(key, count);
+    return 'Added ' + (count - left) + ' ' + ITEMS[key].name;
+  },
+  giveWeapon: (idx, label) => {
+    weapon.switchTo(idx);
+    const g = weapon.guns[idx];
+    if (g && !g.def.melee) {
+      g.mag = g.def.mag;
+      g.reserve = Math.max(g.reserve, g.def.mag * 4);
+    }
+    return 'Equipped ' + label;
+  },
+  giveAll: (count) => {
+    for (const k of ['ammo', 'med', 'battery', 'canned', 'water', 'grain']) inventory.add(k, Math.min(count, ITEMS[k].stack));
+    for (const g of weapon.guns) {
+      if (!g.def.melee) {
+        g.mag = g.def.mag;
+        g.reserve = Math.max(g.reserve, g.def.mag * 4);
+      }
+    }
+    G.battery = 100;
+    return 'Granted core supplies and refilled all weapons';
+  },
+  teleportNamed: (dest) => {
+    const fn = DEV_DESTS[dest];
+    if (!fn) return null;
+    const p = fn();
+    return devTeleport(p.x, p.z, dest);
+  },
+  teleportCoords: (x, z) => devTeleport(x, z, x.toFixed(1) + ',' + z.toFixed(1)),
+  spawnEntity: (kind, count) => {
+    const fxDir = -Math.sin(player.yaw), fzDir = -Math.cos(player.yaw);
+    const cx = player.pos.x + fxDir * 8;
+    const cz = player.pos.z + fzDir * 8;
+    if (kind === 'dog') {
+      dogs.spawnPack(cx, cz, count, null);
+      return 'Spawned ' + count + ' dog';
+    }
+    if (kind === 'cultist') {
+      const seats = [];
+      for (let i = 0; i < count; i++) {
+        const spread = (i - (count - 1) / 2) * 1.8;
+        seats.push({ x: cx - fzDir * spread, z: cz + fxDir * spread, yaw: player.yaw + Math.PI });
+      }
+      npcs.loadCamp({ id: 'dev-camp-' + Date.now(), x: cx, z: cz, F: world.hgt(cx, cz), seats });
+      return 'Spawned ' + count + ' cultist';
+    }
+    for (let i = 0; i < count; i++) {
+      const dist = 7 + (i % 3) * 1.4;
+      const spread = (i - (count - 1) / 2) * 1.6;
+      const x = player.pos.x + fxDir * dist - fzDir * spread;
+      const z = player.pos.z + fzDir * dist + fxDir * spread;
+      if (kind === 'walker' || kind === 'feral' || kind === 'brute') {
+        const zt = kind === 'feral' ? 'runner' : kind === 'brute' ? 'brute' : 'walker';
+        zombies.spawn(zt, x, z, 'dev', world.desertWeight(x, z) > 0.5);
+      } else if (kind === 'horse' || kind === 'camel') {
+        const id = 'dev-' + Date.now() + '-' + i;
+        animals.spawn({ id, species: kind, x, z });
+        const rec = animals.records.get(id);
+        if (rec) animals.attach(rec);
+      }
+    }
+    return 'Spawned ' + count + ' ' + kind;
+  },
+  killAll: () => {
+    let n = 0;
+    for (const e of [...zombies.list]) {
+      if (!e.dead && Math.hypot(e.x - player.pos.x, e.z - player.pos.z) < 160) {
+        zombies.damage(e, 99999, 'body');
+        n++;
+      }
+    }
+    for (const d of [...dogs.list]) {
+      if (!d.dead && Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 160) {
+        dogs.damage(d, 99999);
+        n++;
+      }
+    }
+    for (const rec of npcs.camps.values()) {
+      for (const c of rec.cultists) {
+        if (!c.dead && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 160) {
+          c.hp = 0; c.dead = true; c.deadT = 0; n++;
+        }
+      }
+    }
+    return 'Defeated ' + n + ' nearby hostiles';
+  },
+  getNetInfo: () => ({
+    pingMs: G.online ? (G.pingSmooth ?? G.ping ?? null) : null,
+    jitterMs: G.online ? (G.jitter ?? null) : null,
+    sendHz: G.online ? (G.sendHz || 0) : 0,
+  }),
+  getTelemetry: () => ({
+    pos: player.pos,
+    biome: G.biome,
+  }),
+});
+devConsole.setPerfHud(settings.showPerf);
 campaign.refresh();
 resetGame();
 showScreen('menu'); showHud(false);
 frame();
 multiplayer.restore();
 
-window.__dw = { desertLife, railway, weather, suspense, campaign, animals, companions, dogs, worms, hanging, npcs, mummy, inventory, invUI, PROGRESS, nests, eatFlesh, useType, openInventory, closeInventory, dropItem, G, player, weapon, zombies, world, camera, scene, supplies, keys, startGame, damagePlayer, startWave, renderer, pauseGame, resumeGame, toMenu, fauna, minimap, vstate, QUALITY };
+window.__dw = { devConsole, desertLife, railway, weather, suspense, campaign, animals, companions, dogs, worms, hanging, npcs, mummy, inventory, invUI, PROGRESS, nests, eatFlesh, useType, openInventory, closeInventory, dropItem, G, player, weapon, zombies, world, camera, scene, supplies, keys, startGame, damagePlayer, startWave, renderer, pauseGame, resumeGame, toMenu, fauna, minimap, vstate, QUALITY };
 if (DEBUG) {
   G.noLock = true;
   if (params.has('autostart')) startGame();
